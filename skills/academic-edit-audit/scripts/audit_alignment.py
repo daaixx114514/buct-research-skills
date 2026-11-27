@@ -18,6 +18,25 @@ UNITS = re.compile(r"(?<=[\d%])\s*((?:mM|μM|µM|nM|mol|mmol|μmol|µmol|nmol|"
                    r"(?:\s*(?:/|[·⋅])\s*[A-Za-zμµ]+(?:[-−]?\d+)?)?)")
 REF = re.compile(r"(?:fig(?:ure)?s?\.?|tables?|equations?|eq\.?|scheme|图|表|式)\s*"
                  r"([A-Z]?\d+(?:[.\-]\d+)*[a-z]?)", re.I)
+NEGATION = re.compile(r"\b(?:no|not|neither|never|without|fail(?:ed|s|ing)?\s+to|unlikely)\b|"
+                      r"(?:未|无|不|没有|不能|无法)", re.I)
+WEAK = re.compile(r"\b(?:may|might|could|suggest(?:s|ed)?|indicat(?:e|es|ed)|appears?|"
+                  r"associated\s+with|correlat(?:e|es|ed|ion)\s+with|potentially)\b|"
+                  r"(?:可能|或许|提示|表明|相关)", re.I)
+STRONG = re.compile(r"\b(?:will|always|proves?|demonstrates?|confirms?|establishes?|causes?)\b|"
+                    r"(?:必然|始终|证明|证实|导致)", re.I)
+UP = re.compile(r"\b(?:increase[ds]?|increasing|higher|improve[ds]?|enhanc(?:e[ds]?|ing)|upregulat\w*)\b|"
+                r"(?:升高|增加|增强|改善|上调)", re.I)
+DOWN = re.compile(r"\b(?:decrease[ds]?|decreasing|lower|reduce[ds]?|reduction|worsen\w*|downregulat\w*)\b|"
+                  r"(?:降低|减少|减弱|恶化|下调)", re.I)
+NEGATED_SUBJECT = re.compile(r"(?:^|[.;,]\s*|\bbut\s+)(?:the\s+)?"
+                             r"([A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z][A-Za-z0-9_-]*){0,3})\s+"
+                             r"(?:did|does|do|is|are|was|were|has|have|had|can|could|will|would)\s+not\b", re.I)
+COMPARISON = re.compile(r"(?:^|[.;,]\s*)(?:the\s+)?"
+                        r"([A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z][A-Za-z0-9_-]*){0,3})\s+"
+                        r"(?:was|were|is|are)\s+[^;,]{0,40}?\b"
+                        r"(higher|lower|greater|less|more|fewer)\s+than\s+(?:the\s+)?"
+                        r"([A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z][A-Za-z0-9_-]*){0,3})", re.I)
 
 
 def normalize(text):
@@ -35,6 +54,11 @@ def spans(term, text):
     if re.fullmatch(r"[a-z0-9][a-z0-9 \-]*", t):
         pattern = rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])"
     return len(re.findall(pattern, normalize(text).casefold()))
+
+
+def relation_signatures(pattern, text):
+    return [tuple(normalize(x).strip(" .,").casefold() for x in match.groups())
+            for match in pattern.finditer(text)]
 
 
 def audit(manifest):
@@ -66,6 +90,23 @@ def audit(manifest):
             if a != b:
                 issues.append({"kind": label, "id": segment, "source_only": dict(a-b),
                                "target_only": dict(b-a)})
+        source_negated = relation_signatures(NEGATED_SUBJECT, original)
+        target_negated = relation_signatures(NEGATED_SUBJECT, revised)
+        if (bool(NEGATION.search(original)) != bool(NEGATION.search(revised)) or
+                source_negated and target_negated and source_negated != target_negated):
+            issues.append({"kind": "negation_scope", "id": segment})
+        if WEAK.search(original) and not WEAK.search(revised):
+            issues.append({"kind": "claim_strength", "id": segment,
+                           "detail": "bounded wording was removed or strengthened"})
+        source_direction = (bool(UP.search(original)), bool(DOWN.search(original)))
+        target_direction = (bool(UP.search(revised)), bool(DOWN.search(revised)))
+        if source_direction in {(True, False), (False, True)} and target_direction in {(True, False), (False, True)} \
+                and source_direction != target_direction:
+            issues.append({"kind": "direction_reversal", "id": segment})
+        if relation_signatures(COMPARISON, original) != relation_signatures(COMPARISON, revised) and \
+                relation_signatures(COMPARISON, original) and relation_signatures(COMPARISON, revised):
+            issues.append({"kind": "direction_reversal", "id": segment,
+                           "detail": "comparison subject/object or direction changed"})
         for term in glossary:
             src, tgt = term["source"], term["target"]
             if not src.strip() or not tgt.strip():

@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Finalize an academic edit into a contract-complete text, change log and semantic audit."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+import audit_alignment
+
+
+def load(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def dump(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def fields(case: dict) -> list[str]:
+    spec = case.get("output_contract", {})
+    if isinstance(spec, list):
+        return [x for x in spec if isinstance(x, str)]
+    if not isinstance(spec, dict):
+        return []
+    if isinstance(spec.get("required_fields"), list):
+        return spec["required_fields"]
+    if isinstance(spec.get("properties"), dict):
+        return list(spec["properties"])
+    return [k for k in spec if k not in {"description", "artifacts", "files", "schema"}]
+
+
+def schemas(case: dict) -> dict:
+    spec = case.get("output_contract", {})
+    return spec.get("properties", {}) if isinstance(spec, dict) and isinstance(spec.get("properties"), dict) else {}
+
+
+def empty(key: str, schema: dict) -> Any:
+    kind = schema.get("type") if isinstance(schema, dict) else None
+    if isinstance(kind, list):
+        kind = next((x for x in kind if x != "null"), None)
+    if kind == "array" or key in {"changes", "rejected_changes", "terminology", "abbreviations", "evidence"}:
+        return []
+    if kind == "object":
+        return {}
+    if kind in {"number", "integer"}:
+        return 0
+    if kind == "boolean":
+        return False
+    return ""
+
+
+def fit(case: dict, key: str, value: Any) -> Any:
+    kind = schemas(case).get(key, {}).get("type")
+    if isinstance(kind, list):
+        kind = next((x for x in kind if x != "null"), None)
+    if kind == "string" and not isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if kind == "object" and isinstance(value, list):
+        return {"items": value}
+    if kind == "array" and not isinstance(value, list):
+        return [value]
+    return value
+
+
+def contract_errors(case: dict, result: dict) -> list[str]:
+    errors = []
+    type_map = {"array": list, "object": dict, "string": str, "boolean": bool,
+                "integer": int, "number": (int, float)}
+    for key in fields(case):
+        if key not in result or result[key] is None:
+            errors.append(f"missing/null contract field: {key}")
+            continue
+        kind = schemas(case).get(key, {}).get("type")
+        kinds = kind if isinstance(kind, list) else [kind]
+        if kind and not any(k == "null" and result[key] is None or
+                            k in type_map and isinstance(result[key], type_map[k]) and
+                            not (k in {"integer", "number"} and isinstance(result[key], bool)) for k in kinds):
+            errors.append(f"wrong contract type for {key}: expected {kind}")
+    return errors
+
+
+def inventory(root: Path) -> list[dict]:
+    rows = []
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        data = path.read_bytes()
+        rows.append({"path": path.relative_to(root).as_posix(), "bytes": len(data),
+                     "sha256": hashlib.sha256(data).hexdigest()})
+    return rows
+
+
+def scaffold(case: dict, root: Path) -> dict:
+    result = {key: empty(key, schemas(case).get(key, {})) for key in fields(case)}
+    result.update({"case_id": case.get("case_id") or case.get("id", ""), "status": "partial",
+                   "uncertainties": [{"kind": "work_in_progress", "detail": "Early result scaffold."}],
+                   "sources": inventory(root), "change_records": [{"action": "scaffold"}]})
+    return result
+
+
+def abbreviations(text: str) -> list[dict]:
+    seen = set()
+    rows = []
+    pattern = re.compile(r"\b([A-Za-z][A-Za-z\- ]{2,80}?)\s*\(([A-Z][A-Z0-9\-]{1,14})\)")
+    for match in pattern.finditer(text):
+        short = match.group(2)
+        if short not in seen:
+            seen.add(short)
+            rows.append({"abbreviation": short, "definition": match.group(1).strip(),
+                         "offset": match.start()})
+    return rows
+
+
+def validate_manifest(data: dict) -> list[str]:
+    errors = []
+    source = data.get("source", [])
+    target = data.get("target", [])
+    if not source or not target:
+        errors.append("source and target segments are required")
+    target_by_id = {str(x.get("id")): x for x in target}
+    for row in source:
+        key = str(row.get("id", ""))
+        revised = target_by_id.get(key)
+        if not key or revised is None:
+            continue
+        if row.get("text") != revised.get("text") and revised.get("status", "accepted") == "accepted":
+            if not revised.get("edit_type") or not revised.get("reason"):
+                errors.append(f"{key}: changed text needs edit_type and specific reason")
+    return errors
+
+
+def render(data: dict) -> tuple[str, list[dict], list[dict], list[dict]]:
+    target = {str(x["id"]): x for x in data["target"]}
+    accepted, rejected, evidence, paragraphs = [], [], [], []
+    for source in data["source"]:
+        revised = target.get(str(source["id"]), {})
+        status = revised.get("status", "accepted")
+        row = {"id": source["id"], "locator": source.get("locator", source["id"]),
+               "original": source.get("text", ""), "edited": revised.get("text", ""),
+               "edit_type": revised.get("edit_type", "unchanged"),
+               "reason": revised.get("reason", "No language change required."),
+               "author_confirmation": revised.get("author_confirmation", False)}
+        (rejected if status == "rejected" else accepted).append(row)
+        final_text = source.get("text", "") if status == "rejected" else revised.get("text", source.get("text", ""))
+        paragraphs.append(final_text)
+        one = audit_alignment.audit({"source": [source], "target": [{"id": source["id"], "text": final_text}],
+                                     "glossary": data.get("glossary", [])})
+        kinds = {x["kind"] for x in one["issues"]}
+        evidence.append({"id": source["id"], "locator": row["locator"],
+                         "numbers_preserved": "number" not in kinds,
+                         "citations_preserved": "citation" not in kinds,
+                         "hedging_preserved": "claim_strength" not in kinds,
+                         "negation_preserved": "negation_scope" not in kinds,
+                         "direction_preserved": "direction_reversal" not in kinds,
+                         "issues": one["issues"]})
+    return data.get("target_text") or data.get("separator", "\n\n").join(paragraphs), accepted, rejected, evidence
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    start = sub.add_parser("scaffold")
+    start.add_argument("case", type=Path)
+    start.add_argument("--input-root", type=Path, default=Path("/input"))
+    start.add_argument("--out", type=Path, default=Path("/app/output/result.json"))
+    done = sub.add_parser("finalize")
+    done.add_argument("case", type=Path)
+    done.add_argument("manifest", type=Path)
+    done.add_argument("--input-root", type=Path, default=Path("/input"))
+    done.add_argument("--output-root", type=Path, default=Path("/app/output"))
+    args = p.parse_args()
+    case = load(args.case)
+    if args.command == "scaffold":
+        dump(args.out, scaffold(case, args.input_root))
+        return 0
+    args.output_root.mkdir(parents=True, exist_ok=True)
+    early = scaffold(case, args.input_root)
+    dump(args.output_root / "result.json", early)
+    data = load(args.manifest)
+    polished, changes, rejected, evidence = render(data)
+    alignment = audit_alignment.audit(data)
+    errors = validate_manifest(data)
+    blocking = [x for x in alignment["issues"] if x["kind"] not in {"glossary_variant"}]
+    terminology = [{"canonical": x.get("target"), "source": x.get("source"),
+                    "disallowed": x.get("disallowed", [])} for x in data.get("glossary", [])]
+    result = early
+    payload = {"polished_text": polished, "changes": changes, "rejected_changes": rejected,
+               "terminology": terminology, "abbreviations": abbreviations(polished), "evidence": evidence}
+    for key, value in payload.items():
+        if key in fields(case) or key in {"polished_text", "changes", "evidence"}:
+            result[key] = fit(case, key, value)
+    result["status"] = "success" if not errors and not blocking else "partial"
+    result["uncertainties"] = ([{"kind": "edit_review", "detail": x} for x in errors] +
+                               [{"kind": x["kind"], "detail": json.dumps(x, ensure_ascii=False)} for x in blocking])
+    result["change_records"] = [{"action": "language_edit", "accepted": len(changes),
+                                  "rejected": len(rejected)},
+                                 {"action": "semantic_guard", "issues": len(alignment["issues"])}]
+    errors.extend(contract_errors(case, result))
+    if errors:
+        result["status"] = "partial"
+        result["uncertainties"].extend({"kind": "contract", "detail": x} for x in errors
+                                        if not any(x == row.get("detail") for row in result["uncertainties"]))
+    dump(args.output_root / "result.json", result)
+    (args.output_root / "polished.md").write_text(polished.rstrip() + "\n", encoding="utf-8")
+    dump(args.output_root / "edit-audit.json", {"manifest_errors": errors, "alignment": alignment})
+    change_lines = ["# Revision log", ""]
+    for row in changes:
+        change_lines += [f"## {row['id']} — {row['edit_type']}", "", f"- Original: {row['original']}",
+                         f"- Edited: {row['edited']}", f"- Reason: {row['reason']}", ""]
+    (args.output_root / "revision-log.md").write_text("\n".join(change_lines), encoding="utf-8")
+    print(json.dumps({"status": result["status"], "issues": len(blocking),
+                      "issue_counts": alignment["issue_counts"], "errors": errors}, ensure_ascii=False))
+    return 0 if not errors and not blocking else 1
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(f"edit workbench: {error}", file=sys.stderr)
+        raise SystemExit(2)
