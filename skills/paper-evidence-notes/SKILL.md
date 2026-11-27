@@ -5,7 +5,9 @@ description: "Build contract-complete, section-aligned paper cards and searchabl
 
 # 文献总结与结构化笔记
 
-## 先落合同，再压缩论证
+## 快速开始
+
+先用示例看一条结论如何回到原文。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
 先读 `/input/case.json`、`task.md` 和材料，以实际 `output_contract` 为准。立即创建可持续更新的结果：
 

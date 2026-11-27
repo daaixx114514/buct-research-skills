@@ -5,12 +5,14 @@ description: "Insert, deduplicate, renumber and synchronize academic citations a
 
 # 参考文献与引用管理
 
-## 一次生成同步稿
+## 快速开始
 
-读 `/input/case.json`、稿件和真实文献库，先写早期 `result.json`。建立工作清单：
+先运行示例确认稳定文献 ID 和首次出现顺序。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
-```json
-{"body":"A result [2] was confirmed [5]; the mechanism remains bounded [2].","records":[{"id":"A","number":2,"title":"Paper A","authors":["Li"],"year":2024,"doi":"10.1000/a"},{"id":"B","number":5,"title":"Paper B","authors":["Wu"],"year":2023}],"merge_decisions":[],"claims":[{"id":"C1","statement":"A result","locator":"sentence 1","citation_ids":["A"],"support_note":"directly supports the stated result"}]}
+在赛题环境读稿件、文献库和合同。先保存结果，再按示例结构准备正文、原始书目编号、稳定键、去重决定和逐句出处。编号制由脚本重排，作者年份制按题目要求渲染后独立核对作者、年份与后缀。
+
+```bash
+python scripts/citation_workbench.py scaffold /input/case.json
 ```
 
 执行：
@@ -19,7 +21,7 @@ description: "Insert, deduplicate, renumber and synchronize academic citations a
 python scripts/citation_workbench.py finalize /input/case.json /app/work/citations.json --input-root /input --output-root /app/output
 ```
 
-工具用稳定 ID 按首次出现顺序把上例改为 `[1] [2] [1]`，同时输出 `manuscript-cited.md`、`bibliography.md/json`、`citation-map.json`、`dedup-report.json` 和合同完整的 `result.json`。
+工具用稳定 ID 一次重排，同时输出 `manuscript-cited.md`、`bibliography.md/json`、`references.bib`、`citation-map.json`、`dedup-report.json` 和 `result.json`。
 
 ## 身份、支撑与格式规则
 

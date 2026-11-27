@@ -1,5 +1,17 @@
 # Output contract checklist
 
+## 最小可运行示例
+
+在 Skill 目录运行随附的合成材料。
+
+```bash
+python scripts/notes_workbench.py finalize examples/case.json examples/input.json --input-root examples --output-root demo-output
+```
+
+在 `notes.md` 找到 `7.2 min`，在 `result.json` 追到 `paper.txt` 第一行。核对 `condition A` 同时出现在结论和证据里。
+
+## 字段和验收
+
 Preserve every key and type declared by `case.json.output_contract`.
 
 - Common keys: `case_id`, `case_identifiers`, `paper_card`, `summary`, `sections`, `knowledge_points`, `anchors`, `findings`, `coverage`, `status`, `uncertainties`.

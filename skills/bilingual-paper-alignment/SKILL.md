@@ -5,11 +5,14 @@ description: "Translate scientific papers into contract-complete aligned segment
 
 # 文献翻译
 
-## 可执行闭环
+## 快速开始
+
+先运行最小示例确认逐段交付格式。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
 先读 `/input/case.json`、`task.md` 和可用资源，以实际 `output_contract` 为准。把源文整理成段落文本或 JSON 后执行：
 
 ```bash
+python scripts/contract_tools.py scaffold /input/case.json --input-root /input --out /app/output/result.json
 python scripts/translation_workbench.py prepare /input/source.txt /app/work/aligned.json
 ```
 

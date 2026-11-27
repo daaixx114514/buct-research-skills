@@ -157,7 +157,7 @@ def render(data: dict) -> tuple[str, list[dict], list[dict], list[dict]]:
                          "negation_preserved": "negation_scope" not in kinds,
                          "direction_preserved": "direction_reversal" not in kinds,
                          "issues": one["issues"]})
-    return data.get("target_text") or data.get("separator", "\n\n").join(paragraphs), accepted, rejected, evidence
+    return data.get("separator", "\n\n").join(paragraphs), accepted, rejected, evidence
 
 
 def main() -> int:
@@ -182,8 +182,17 @@ def main() -> int:
     dump(args.output_root / "result.json", early)
     data = load(args.manifest)
     polished, changes, rejected, evidence = render(data)
-    alignment = audit_alignment.audit(data)
+    originals = {row["id"]: row["text"] for row in data["source"]}
+    shipped = [{**row, "text": originals[row["id"]]}
+               if row.get("status") == "rejected" and row["id"] in originals else row
+               for row in data["target"]]
+    alignment = audit_alignment.audit({**data, "target": shipped})
     errors = validate_manifest(data)
+    if data.get("target_text"):
+        if data["target_text"].split() == polished.split():
+            polished = data["target_text"]
+        else:
+            errors.append("target_text differs from the reviewed segments; exported reviewed segments")
     blocking = [x for x in alignment["issues"] if x["kind"] not in {"glossary_variant"}]
     terminology = [{"canonical": x.get("target"), "source": x.get("source"),
                     "disallowed": x.get("disallowed", [])} for x in data.get("glossary", [])]
@@ -211,6 +220,9 @@ def main() -> int:
     for row in changes:
         change_lines += [f"## {row['id']} — {row['edit_type']}", "", f"- Original: {row['original']}",
                          f"- Edited: {row['edited']}", f"- Reason: {row['reason']}", ""]
+    for row in rejected:
+        change_lines += [f"## {row['id']} — rejected", "", f"- Retained: {row['original']}",
+                         f"- Proposed edit: {row['edited']}", f"- Reason: {row['reason']}", ""]
     (args.output_root / "revision-log.md").write_text("\n".join(change_lines), encoding="utf-8")
     print(json.dumps({"status": result["status"], "issues": len(blocking),
                       "issue_counts": alignment["issue_counts"], "errors": errors}, ensure_ascii=False))

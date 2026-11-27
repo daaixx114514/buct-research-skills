@@ -1,0 +1,98 @@
+{
+  "case_id": "example-graph",
+  "status": "complete",
+  "nodes": [
+    {
+      "id": "a",
+      "label": "Sample A",
+      "type": "sample",
+      "evidence_ids": [
+        "q1"
+      ]
+    },
+    {
+      "id": "b",
+      "label": "Probe B",
+      "type": "instrument",
+      "evidence_ids": [
+        "q1",
+        "q2"
+      ]
+    },
+    {
+      "id": "c",
+      "label": "Standard C",
+      "type": "standard",
+      "evidence_ids": [
+        "q2"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "ab",
+      "source": "a",
+      "target": "b",
+      "relation": "measured_by",
+      "conditions": {
+        "scope": "reported run"
+      },
+      "direction": "source_to_target",
+      "evidence_ids": [
+        "q1"
+      ]
+    },
+    {
+      "id": "bc",
+      "source": "b",
+      "target": "c",
+      "relation": "calibrated_with",
+      "conditions": {
+        "scope": "reported run"
+      },
+      "direction": "source_to_target",
+      "evidence_ids": [
+        "q2"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "q1",
+      "source": "paper.txt",
+      "locator": "line 1",
+      "excerpt": "Sample A was measured on probe B."
+    },
+    {
+      "id": "q2",
+      "source": "paper.txt",
+      "locator": "line 2",
+      "excerpt": "Probe B was calibrated using standard C."
+    }
+  ],
+  "aliases": [],
+  "queries": [
+    {
+      "question": "Which probe measured A?",
+      "answer": "B",
+      "edge_ids": [
+        "ab"
+      ]
+    },
+    {
+      "question": "Which standard is connected to A through a probe?",
+      "answer": "C through probe B",
+      "edge_ids": [
+        "ab",
+        "bc"
+      ]
+    },
+    {
+      "question": "What calibrated B?",
+      "answer": "C",
+      "edge_ids": [
+        "bc"
+      ]
+    }
+  ]
+}

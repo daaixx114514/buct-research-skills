@@ -55,13 +55,13 @@ def audit(data, root):
     for item in data.get("items", []):
         if item.get("parameter") and "value" in item:
             k = tuple(fold(str(item.get(part, ""))).casefold()
-                      for part in ("scope", "run", "parameter"))
+                      for part in ("scope", "run", "parameter", "value_role"))
             grouped[k].append(item)
-    for (scope, run, parameter), entries in grouped.items():
+    for (scope, run, parameter, value_role), entries in grouped.items():
         values = {(fold(str(x["value"])), fold(str(x.get("unit", "")))) for x in entries}
         if len(values) > 1:
             warnings.append({"kind":"same-context alternatives", "scope":scope, "run":run,
-                             "parameter":parameter, "items":[x["id"] for x in entries]})
+                             "parameter":parameter, "value_role":value_role, "items":[x["id"] for x in entries]})
     return {"ok": not errors, "evidence_count":len(lookup), "item_count":len(ids),
             "errors":errors, "review":warnings}
 

@@ -51,6 +51,17 @@ def test_edit(tmp: Path) -> None:
     proc = run(skill / "edit_workbench.py", "finalize", input_root / "case.json", input_root / "strong.json",
                "--input-root", input_root, "--output-root", tmp / "edit/strong", expected=1)
     assert "claim_strength" in proc.stdout
+    manifest["target"][0].update({"status": "rejected", "reason": "Retain the original hedge."})
+    write(input_root / "rejected.json", manifest)
+    rejected = tmp / "edit/rejected"
+    run(skill / "edit_workbench.py", "finalize", input_root / "case.json", input_root / "rejected.json",
+        "--input-root", input_root, "--output-root", rejected)
+    assert "may increase" in (rejected / "polished.md").read_text(encoding="utf-8")
+    manifest["target_text"] = "The signal will increase at 25 °C [4]."
+    write(input_root / "bypass.json", manifest)
+    run(skill / "edit_workbench.py", "finalize", input_root / "case.json", input_root / "bypass.json",
+        "--input-root", input_root, "--output-root", rejected, expected=1)
+    assert "may increase" in (rejected / "polished.md").read_text(encoding="utf-8")
 
 
 def test_citations(tmp: Path) -> None:
@@ -73,6 +84,12 @@ def test_citations(tmp: Path) -> None:
     assert "[1]" in text and "[2]" in text and text.count("[1]") == 2
     result = json.loads((output_root / "result.json").read_text(encoding="utf-8"))
     assert result["status"] == "success" and result["citation_audit"]["order_consistent"]
+    unresolved = {**manifest, "body": manifest["body"].replace("[5]", "[5, 71]")}
+    write(input_root / "unresolved.json", unresolved)
+    unresolved_output = tmp / "citations/unresolved"
+    run(skill / "citation_workbench.py", "finalize", input_root / "case.json", input_root / "unresolved.json",
+        "--input-root", input_root, "--output-root", unresolved_output, expected=1)
+    assert "⟦unresolved original citation: 71⟧" in (unresolved_output / "manuscript-cited.md").read_text(encoding="utf-8")
     duplicate = json.loads(json.dumps(manifest))
     duplicate["records"].append({"id": "A2", "number": 7, "title": "Method A copy", "authors": ["Li"],
                                  "year": 2024, "doi": "https://doi.org/10.1000/a"})

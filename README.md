@@ -1,6 +1,6 @@
 # 北化分站赛科研 Skills
 
-九个 Skill 对应 Bohrium 北化分站赛第一期的九个赛题。每个目录包含独立入口和可在案例运行中调用的生成、校验或导出脚本。核心工作流会先保存保留 `output_contract` 全部字段和类型的 `result.json`，再补充内容并做机器审计，避免长任务中途没有可评分结果。
+十个 Skill 对应 Bohrium 北化分站赛第一期的十个赛题。每个目录提供 `SKILL.md`、合成示例及独立的核验或导出脚本。使用时先选对应题目，再按示例检查输入、产物和可观察的验收条件。
 
 | 赛题 | Skill | 支持的核验 |
 | --- | --- | --- |
@@ -13,6 +13,7 @@
 | 参考文献与引用管理 | [SKILL.md](skills/citation-integrity/SKILL.md) | 文献身份、首引顺序和文末编号 |
 | 引言与相关工作写作 | [SKILL.md](skills/evidence-led-introduction/SKILL.md) | 空白推导、论断与来源映射 |
 | 方法与实验章节写作 | [SKILL.md](skills/reproducible-methods-writing/SKILL.md) | 同一上下文的参数冲突和源文件位置 |
+| LaTeX 写作与编译 | [SKILL.md](skills/latex-evidence-build/SKILL.md) | 清洁复编、引用收敛和成稿数值 |
 
 ## 使用
 
@@ -20,7 +21,7 @@
 
 脚本负责可以重复检查的结构、引用和一致性判断。语义准确性、证据是否支持论断、原页版面与符号需结合实际材料复核。
 
-七个核心工作流均提供端到端入口：
+各工作流的常用入口：
 
 - PDF：`skills/pdf-layout-evidence/scripts/build_result.py`
 - 翻译：`skills/bilingual-paper-alignment/scripts/translation_workbench.py`
@@ -29,6 +30,9 @@
 - 学术润色：`skills/academic-edit-audit/scripts/edit_workbench.py`
 - 引用管理：`skills/citation-integrity/scripts/citation_workbench.py`
 - 引言与相关工作：`skills/evidence-led-introduction/scripts/introduction_workbench.py`
+- Nanopublication：`skills/evidence-nanopublications/scripts/nanopub_workbench.py`
+- 方法与实验：`skills/reproducible-methods-writing/scripts/methods_workbench.py`
+- LaTeX：`skills/latex-evidence-build/scripts/build_tex.py`
 
 阅读类的 `contract_tools.py` 与写作工作台会从 `case.json` 生成早期结果骨架并终检字段、类型、产物、来源和不确定项。回归测试运行 `python tests/test_scored_reading_v2.py` 和 `python tests/test_scored_writing_v3.py`。
 

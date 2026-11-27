@@ -1,0 +1,13 @@
+{
+  "case_id": "example-editing",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "polished_text",
+      "changes",
+      "rejected_changes",
+      "evidence"
+    ]
+  }
+}

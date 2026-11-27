@@ -5,7 +5,9 @@ description: "Build and validate contract-complete directed literature graphs wi
 
 # 文献知识图谱构建
 
-## 合同驱动工作流
+## 快速开始
+
+先用示例确认有向路径、证据链接和交换文件。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
 先读 `/input/case.json`、`task.md` 和语料，以实际 `output_contract` 为准。立即写早期结果：
 

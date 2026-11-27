@@ -1,0 +1,3 @@
+At 25 °C, signal may increase [4].
+
+The control did not show drift.

@@ -5,7 +5,9 @@ description: "Parse research PDFs into contract-complete, page-anchored text, se
 
 # 文献文档解析
 
-## 一次执行形成可检查结果
+## 快速开始
+
+先用示例观察双栏顺序，再用实际 PDF 运行。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
 先读 `/input/case.json`、`task.md` 和 `environment/resources.yaml`（若有），以题面实际 `output_contract` 为唯一交付合同。执行：
 

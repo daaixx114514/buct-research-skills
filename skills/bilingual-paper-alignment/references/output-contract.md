@@ -1,5 +1,17 @@
 # Output contract checklist
 
+## 最小可运行示例
+
+在 Skill 目录运行随附的合成材料。
+
+```bash
+python scripts/translation_workbench.py finalize examples/case.json examples/input.json --input-root examples --output-root demo-output
+```
+
+打开 `translation.md`。句子仍写“未检测到升高”，并保留 `5 mg/L` 与 `[2]`。再核对 `translation-audit.json` 中没有数值、单位和引用差异。
+
+## 字段和验收
+
 Preserve every key and type declared by `case.json.output_contract`.
 
 - Common keys: `case_id`, `case_identifiers`, `translation_result`, `translated_segments`, `glossary`, `findings`, `evidence`, `coverage`, `status`, `uncertainties`.

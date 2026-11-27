@@ -1,0 +1,27 @@
+{
+  "source": [
+    {
+      "id": "S1",
+      "text": "At 25 °C, signal may increase [4].",
+      "locator": "line 1"
+    },
+    {
+      "id": "S2",
+      "text": "The control did not show drift.",
+      "locator": "line 3"
+    }
+  ],
+  "target": [
+    {
+      "id": "S1",
+      "text": "At 25 °C, the signal may increase [4].",
+      "edit_type": "grammar",
+      "reason": "Adds the article before signal."
+    },
+    {
+      "id": "S2",
+      "text": "The control did not show drift."
+    }
+  ],
+  "glossary": []
+}

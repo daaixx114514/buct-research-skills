@@ -140,13 +140,16 @@ def decision_map(records: list[dict], decisions: list[dict]) -> tuple[dict[str, 
 
 def rewrite_numeric(text: str, records: list[dict], aliases: dict[str, str]) -> tuple[str, list[dict], list[str], dict[str, int]]:
     old_to_id: dict[int, str] = {}
+    ambiguous = set()
     errors = []
     for record in records:
         number = record.get("number")
-        if not isinstance(number, int) or number < 1:
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
             errors.append(f"{record.get('id')}: positive integer number required")
-        elif number in old_to_id:
+        elif number in old_to_id or number in ambiguous:
             errors.append(f"duplicate old bibliography number: {number}")
+            ambiguous.add(number)
+            old_to_id.pop(number, None)
         else:
             old_to_id[number] = str(record["id"])
     stable_to_new: dict[str, int] = {}
@@ -160,11 +163,12 @@ def rewrite_numeric(text: str, records: list[dict], aliases: dict[str, str]) -> 
                 errors.append(f"invalid citation range: {component}")
                 return match.group(0)
             numbers.extend(range(bounds[0], bounds[-1] + 1))
-        new_numbers = []
+        new_numbers, unresolved = [], []
         for old in numbers:
             record_id = old_to_id.get(old)
             if record_id is None:
                 errors.append(f"unresolved citation number: {old}")
+                unresolved.append(str(old))
                 continue
             stable = aliases.get(record_id, record_id)
             if stable not in stable_to_new:
@@ -174,7 +178,11 @@ def rewrite_numeric(text: str, records: list[dict], aliases: dict[str, str]) -> 
                 new_numbers.append(new)
             events.append({"offset": match.start(), "old_number": old, "record_id": record_id,
                            "stable_id": stable, "new_number": new})
-        return "[" + ", ".join(map(str, new_numbers)) + "]" if new_numbers else match.group(0)
+        rendered = "[" + ", ".join(map(str, new_numbers)) + "]" if new_numbers else ""
+        if unresolved:
+            note = "⟦unresolved original citation: " + ", ".join(dict.fromkeys(unresolved)) + "⟧"
+            return f"{rendered} {note}".strip()
+        return rendered or match.group(0)
 
     rewritten = audit_citations.MARK.sub(replace, text)
     return rewritten, events, list(dict.fromkeys(errors)), stable_to_new

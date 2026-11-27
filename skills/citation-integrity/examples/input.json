@@ -1,0 +1,53 @@
+{
+  "body": "The foil was annealed [2]. The traverse followed [5]. The annealing was documented [2].",
+  "records": [
+    {
+      "id": "A",
+      "number": 2,
+      "title": "Foil annealing",
+      "authors": [
+        "Li"
+      ],
+      "year": 2024
+    },
+    {
+      "id": "B",
+      "number": 5,
+      "title": "Traverse method",
+      "authors": [
+        "Wu"
+      ],
+      "year": 2023
+    }
+  ],
+  "merge_decisions": [],
+  "claims": [
+    {
+      "id": "C1",
+      "statement": "The foil was annealed",
+      "locator": "sentence 1",
+      "citation_ids": [
+        "A"
+      ],
+      "support_note": "Record A describes annealing."
+    },
+    {
+      "id": "C2",
+      "statement": "The traverse followed",
+      "locator": "sentence 2",
+      "citation_ids": [
+        "B"
+      ],
+      "support_note": "Record B describes the traverse."
+    },
+    {
+      "id": "C3",
+      "statement": "The annealing was documented",
+      "locator": "sentence 3",
+      "citation_ids": [
+        "A"
+      ],
+      "support_note": "The same record supports the repeated reference."
+    }
+  ]
+}

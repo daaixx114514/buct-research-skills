@@ -1,0 +1,15 @@
+{
+  "sections": [
+    {"title": "Validation run", "text": "We ran validation on dataset version 1.2 using four threads in run R2.", "item_ids": ["actual", "dataset"]}
+  ],
+  "items": [
+    {"id": "default", "statement": "The configuration default is 8 threads.", "parameter": "threads", "scope": "validation", "run": "R2", "value": 8, "value_role": "default", "evidence_ids": ["E1"]},
+    {"id": "actual", "statement": "R2 used 4 threads.", "parameter": "threads", "scope": "validation", "run": "R2", "value": 4, "value_role": "effective", "evidence_ids": ["E2"]},
+    {"id": "dataset", "statement": "R2 used dataset version 1.2 for validation.", "evidence_ids": ["E3"]}
+  ],
+  "evidence": [
+    {"id": "E1", "source": "run.txt", "locator": "line 1", "excerpt": "Configuration default: 8 threads.", "text_path": "run.txt"},
+    {"id": "E2", "source": "run.txt", "locator": "line 2", "excerpt": "Run R2 effective setting: 4 threads.", "text_path": "run.txt"},
+    {"id": "E3", "source": "run.txt", "locator": "line 3", "excerpt": "Run R2 used dataset version 1.2 for the validation pass.", "text_path": "run.txt"}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "case_id": "example-graph",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "nodes",
+      "edges",
+      "evidence",
+      "aliases",
+      "queries"
+    ]
+  }
+}

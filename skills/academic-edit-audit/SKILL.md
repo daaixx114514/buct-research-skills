@@ -5,12 +5,14 @@ description: "Polish academic prose into a complete editable manuscript with sen
 
 # 学术语言润色
 
-## 直接产出并审计
+## 快速开始
 
-先读 `/input/case.json`、题面和全部指定稿件。立即保存合同字段齐全的早期结果，再把段句整理为：
+先运行示例确认逐句修订和关键事实保留。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
-```json
-{"source":[{"id":"S1","text":"At 25 °C, signal may increase [4].","locator":"Methods P2"}],"target":[{"id":"S1","text":"At 25 °C, the signal may increase [4].","edit_type":"grammar","reason":"Added the required article without changing the claim."}],"glossary":[{"source":"signal","target":"signal","disallowed":[]}]}
+在赛题环境读 `/input/case.json`、题面和指定稿件。先落盘，再按示例结构填写原句、改句和定位。用完整原文维护段落顺序，格式敏感时优先保留原稿样式与可编辑对象。
+
+```bash
+python scripts/edit_workbench.py scaffold /input/case.json
 ```
 
 运行：

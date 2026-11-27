@@ -5,12 +5,14 @@ description: "Write a complete introduction and related work from source-linked 
 
 # 引言与相关工作写作
 
-## 形成四部分成稿
+## 快速开始
 
-读 `/input/case.json`、作者稿和所给文献，先保存早期 `result.json`。将完整草稿整理为：
+先运行示例看相关工作、研究空白和稿内贡献如何逐条对应。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
-```json
-{"title":"...","background":"...","related_work":"...","research_gap":"...","contributions":"...","evidence":[{"id":"E1","source":"paper-a.md","locator":"Methods P3","excerpt":"...","text_path":"paper-a.md"}],"claims":[{"id":"C1","section":"related_work","statement":"...","status":"supported","evidence_ids":["E1"],"source_ids":["paper-a.md"]},{"id":"G1","section":"research_gap","statement":"...","status":"inference","evidence_ids":["E1"],"depends_on":["C1"],"scope":"the supplied studies under dry conditions","reason":"comparison-bounded inference"}],"comparison_matrix":[{"id":"R1","group":"route","route":"method A","object":"sample X","conditions":["dry"],"limitation":"no humidity gradient","evidence_ids":["E1"],"claim_ids":["C1"]}]}
+先读合同、作者稿和所给文献。先落盘，再按完整示例填写四部分成稿、证据、比较矩阵和依赖关系。比较轴先从实际材料里找，再确认适用条件是否可比。
+
+```bash
+python scripts/introduction_workbench.py scaffold /input/case.json
 ```
 
 执行：
