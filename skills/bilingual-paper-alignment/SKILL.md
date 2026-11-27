@@ -1,24 +1,38 @@
 ---
 name: bilingual-paper-alignment
-description: "Translate scientific papers and excerpts into evidence-linked bilingual paragraphs with a glossary and an audit of numbers, units, formulas and references. Use for academic translation and translation QA."
+description: "Translate scientific papers into contract-complete aligned segments with terminology control and audits of numbers, units, formulas, citations and references."
 ---
 
 # 文献翻译
 
-## 用段落清单和事实标记控制整篇
+## 可执行闭环
 
-1. 先确定目标语言、译文使用场景、用户指定范围与实际文献语言。为范围内的标题、摘要、正文、图表标题和要求的表头、脚注等建立按原文顺序的 ID，例如 S01-P02，并保存物理页、节名与段首特征。使用真实图像核对多栏、跨页段落及当作图像存放的文本。除非有任务要求，参考文献题名和期刊名保留原样。
-2. 从原文和提供的术语表提炼常用术语、首次全称、缩写及禁用误译。按含义与对象锁定译法，为确实多义的术语按 sense 分配，用小而明确的词条。药品、材料、基因、统计量、设备和版本用领域惯例及源文本记号。对未给定的语言遵循任务语言。
-3. 每次按自然章节或少量连续段落翻译，把共享术语和前后一句作为上下文。产出仍严格按 ID 对齐，只译相应单元。完整保留数字、符号、单位、公式、引用、图表编号及集合边界。保留逻辑算子、否定范围、限定对象、让步和因果关系。把证据层与译文层分开。原文歧义只在说明中列出。
-4. 建清单 JSON，`source` 与 `target` 均为有序 `[{id,text}]`，`glossary` 为 `[{source,target,disallowed?}]`，然后 `python scripts/audit_alignment.py /app/work/aligned.json --out /app/work/alignment-audit.json`。逐项解释或修复报告中的漏段、重号、乱序、数字/单位、公式、引用、术语异形。合法格式替换需人工定位确认，不要盲改源。二读全文中的否定和比较对象，聚焦 not significant、only、respectively、unless、dose-dependent 等关系。
-5. 给出可以编辑的双语对照，给每段 source_locator 和译文。附术语表、疑难段与核验说明，另按任务保存单语译稿。只有指定需要的内容出现在最终文件。
+先读 `/input/case.json`、`task.md` 和可用资源，以实际 `output_contract` 为准。把源文整理成段落文本或 JSON 后执行：
 
-**最小示例（自建）** source 的 S1 为 “At 5 mg/L, no increase was detected [2].”，target 的 S1 为 “在 5 mg/L 下，未检测到升高 [2]。” 运行审计应无受保护标记变更。把 5 改为 50 应报 number，并由译者回查原段。
+```bash
+python scripts/translation_workbench.py prepare /input/source.txt /app/work/aligned.json
+```
 
-## 运行入口与交付
+在 `target[].text` 中逐段翻译，在 `glossary` 记录 `source`、`target`、可选 `disallowed`，不改段落 ID 或顺序。然后执行：
 
-比赛模式先读原始 /input/case.json 和对应 task.md。定位材料、任务范围、语言、字段类型及要求的文件。可用 `python scripts/case_gate.py /input/case.json` 查看清单和显式字段。从本 Skill 目录运行脚本，或用 Skill 目录的绝对路径。脚本需要 Python 3.9+，附加依赖在各题注明。普通使用时把下列路径换成调用者的实际路径。
+```bash
+python scripts/translation_workbench.py finalize /input/case.json /app/work/aligned.json --input-root /input --output-root /app/output
+```
 
-中间文件写入 /app/work。尽早保存一份可用的 /app/output/result.json，然后逐项完善。保留原始 case_id 和 output_contract 的字段名、类型及指定产物路径。附带编辑文件、预览及核验记录。运行前后核对材料是否为同一版本，保留实际文件名与页码、章节、行号、图表或字段定位。
+它会先保存合同完整的早期 `result.json`，再生成译文、段落对齐、术语、证据、覆盖率与两层审计。
 
-最终运行 `python scripts/case_gate.py /input/case.json --result /app/output/result.json --artifact <相对路径>`，每份必需文件分别传 --artifact。该工具只检查已显式声明的结构与文件，人工复核题面语义、字段类型、完整性与证据。记录实际缺项及其原因，区分原文未报告、材料缺失、证据冲突和运行失败。
+## 翻译规则
+
+1. 先锁定任务范围、源/目标语言和用途。标题、摘要、正文、指定图表标题/脚注按原顺序分段，附物理页、章节或稳定段首定位。参考文献题名和期刊名通常保留原样，除非题面另有要求。
+2. 术语表按对象和 sense 锁定译法，材料牌号、基因/蛋白、设备、统计量、缩写首次全称和版本保持一致。合法的多译名必须说明适用上下文。
+3. 保留数字、符号、单位、公式、引用和图表编号；尤其复核否定、比较对象、respectively、only、unless、显著性和因果范围。格式变化若触发审计，回查对应 ID 后再判定，而不是关闭检查。
+4. 每段输出 `segment_id/source/translation/status/protected_tokens/glossary_terms/basis/source_locator`。歧义进入 `uncertainties`，不悄悄补成确定事实。
+5. 最终同时提供可编辑译文与结构化 `result.json`；证据层保存原文，不把译文反向当证据。
+
+合同字段见 [references/output-contract.md](references/output-contract.md)。若直接编辑过结果，追加执行：
+
+```bash
+python scripts/contract_tools.py verify /input/case.json /app/output/result.json --input-root /input --output-root /app/output --report /app/output/contract-validation.json
+```
+
+存在漏段、顺序漂移、受保护标记差异或未解决术语时保持 partial，修复并重跑到审计清洁。

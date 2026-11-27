@@ -13,7 +13,9 @@ import xml.etree.ElementTree as ET
 
 CAPTION = re.compile(r"^(?:fig(?:ure)?\.?|table|scheme|图|表)\s*[A-Z]?\d", re.I)
 HEADING = re.compile(r"^(?:abstract|introduction|methods?|results?|discussion|conclusions?|"
-                     r"results and discussion|references|摘要|引言|方法|结果|讨论|结论|参考文献)$|"
+                     r"results and discussion|references|data availability|author contributions?|"
+                     r"acknowledg(?:e)?ments?|competing interests?|conflicts? of interest|funding|"
+                     r"supplementary (?:information|materials?)|摘要|引言|方法|结果|讨论|结论|参考文献)$|"
                      r"^\d+(?:\.\d+){0,3}\.?(?:\s+)[A-Z]", re.I)
 FORMULA = re.compile(r"(?:[=∑∫≈≠≤≥√]|[A-Za-z]\s*[+−×]\s*[A-Za-z])")
 def box(values):
@@ -126,6 +128,11 @@ def separate_columns(block, split):
     lines = block.get("lines", [])
     if split is None or len(lines) < 2:
         return [block]
+    # A producer may put every cell of a table row into one text block. Three
+    # or more fragments on one baseline are table-like, not merged columns.
+    centers = sorted((line["bbox_pt"][1] + line["bbox_pt"][3]) / 2 for line in lines)
+    if any(sum(abs(other - center) <= 2 for other in centers) >= 3 for center in centers):
+        return [block]
     left, right = [], []
     for line in lines:
         x0, _, x1, _ = line["bbox_pt"]
@@ -151,12 +158,40 @@ def separate_columns(block, split):
 def ordered(core, split):
     if split is None:
         return sorted(core, key=bbox_key)
+    # Poppler often emits one block per table cell. Detect rows with at least
+    # three short fragments crossing the gutter and keep those rows in x order
+    # instead of sending half the cells to the end of the right column.
+    table_rows = {}
+    ordered_core = sorted(core, key=bbox_key)
+    for block in ordered_core:
+        center = (block["bbox_pt"][1] + block["bbox_pt"][3]) / 2
+        row = [other for other in ordered_core
+               if abs((other["bbox_pt"][1] + other["bbox_pt"][3]) / 2 - center) <= 2]
+        if len(row) >= 3 and any((x["bbox_pt"][0] + x["bbox_pt"][2]) / 2 < split for x in row) \
+                and any((x["bbox_pt"][0] + x["bbox_pt"][2]) / 2 > split for x in row):
+            row = sorted(row, key=lambda x: x["bbox_pt"][0])
+            for item in row:
+                table_rows[id(item)] = row
     left = []
     right = []
     output = []
-    for block in sorted(core, key=bbox_key):
-        x0, _, x1, _ = block["bbox_pt"]
-        if x0+3 < split < x1-3:
+    emitted_rows = set()
+    for block in ordered_core:
+        if id(block) in table_rows:
+            row = table_rows[id(block)]
+            row_key = tuple(id(item) for item in row)
+            if row_key not in emitted_rows:
+                output.extend(left + right + row)
+                left, right = [], []
+                emitted_rows.add(row_key)
+            continue
+        x0, y0, x1, _ = block["bbox_pt"]
+        # A short, left-aligned section heading can start a full-width region.
+        # Treat it as a break only after the pending right column has finished;
+        # same-baseline headings such as Methods/Results remain column-local.
+        heading_break = (block.get("kind") == "heading_candidate" and x0 < split and right
+                         and max(item["bbox_pt"][3] for item in right) <= y0 + 2)
+        if heading_break or x0+3 < split < x1-3:
             output.extend(left + right + [block])
             left, right = [], []
         elif (x0+x1)/2 <= split:

@@ -1,6 +1,6 @@
 # 北化分站赛科研 Skills
 
-九个 Skill 对应 Bohrium 北化分站赛第一期的九个赛题。每个目录包含独立入口和可在案例运行中调用的校验或导出脚本。
+九个 Skill 对应 Bohrium 北化分站赛第一期的九个赛题。每个目录包含独立入口和可在案例运行中调用的生成、校验或导出脚本。阅读类 Skill 会先保存保留 `output_contract` 全部字段的 `result.json`，再补充内容并做机器审计，避免长任务中途没有可评分结果。
 
 | 赛题 | Skill | 支持的核验 |
 | --- | --- | --- |
@@ -19,5 +19,14 @@
 选取对应目录，将其安装为 Agent Skill，或在任务里明确让 Agent 读取该目录的 SKILL.md。每题的入口说明提供调用示例、依赖及复核步骤。常规脚本使用 Python 3.9+ 标准库。PDF 几何提取使用 PyMuPDF 或 Poppler。TriG 导出可用 RDFLib 检查序列化。运行输入、工作目录和结果目录由每次调用提供。
 
 脚本负责可以重复检查的结构、引用和一致性判断。语义准确性、证据是否支持论断、原页版面与符号需结合实际材料复核。
+
+四个核心阅读工作流均提供端到端入口：
+
+- PDF：`skills/pdf-layout-evidence/scripts/build_result.py`
+- 翻译：`skills/bilingual-paper-alignment/scripts/translation_workbench.py`
+- 结构化笔记：`skills/paper-evidence-notes/scripts/notes_workbench.py`
+- 知识图谱：`skills/literature-evidence-graph/scripts/audit_graph.py`
+
+统一的 `contract_tools.py` 可从 `case.json` 生成早期结果骨架并终检字段、类型、产物、来源和不确定项。仓库回归测试运行 `python tests/test_scored_reading_v2.py`。
 
 [北化分站赛第一期赛题](https://play.bohrium.com/station/buct/p1)
