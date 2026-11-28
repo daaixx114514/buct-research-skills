@@ -29,14 +29,14 @@ def prepare(source: Path, out: Path) -> None:
         raw = contract_tools.load(source)
         rows = raw if isinstance(raw, list) else raw.get("segments", raw.get("source", []))
     else:
-        parts = [p.strip() for p in re.split(r"\n\s*\n", source.read_text(encoding="utf-8-sig")) if p.strip()]
-        rows = [{"text": text} for text in parts]
+        from source_segments import source_rows
+        rows = source_rows(source)
     segments = []
     for index, row in enumerate(rows, 1):
         text = row["text"] if isinstance(row, dict) else str(row)
         segment_id = (row.get("id") if isinstance(row, dict) else None) or f"S{index:04d}"
         segments.append({"id": segment_id, "text": text,
-                         "source_file": source.name,
+                         "source_file": (row.get("source_file") or row.get("source_locator", {}).get("source") or source.name) if isinstance(row, dict) else source.name,
                          "source_locator": row.get("source_locator", {}) if isinstance(row, dict) else {},
                          "protected_tokens": protected(text)})
     contract_tools.dump(out, {"source": segments,
@@ -77,14 +77,17 @@ def finalize(args) -> int:
         "coverage": {"source_segments": audit["source_segments"],
                      "translated_segments": audit["compared_segments"],
                      "ratio": (audit["compared_segments"] / audit["source_segments"]
-                               if audit["source_segments"] else 1.0)},
+                               if audit["source_segments"] else 0.0)},
     }
     for key, value in values.items():
         if key in result or key in contract_tools.field_names(contract_tools.contract_spec(case)):
             result[key] = value
-    result["status"] = "complete" if not audit["issues"] else "partial"
+    gaps = manifest.get("unresolved", [])
+    result["status"] = "complete" if translated and not audit["issues"] and not gaps else "partial"
     result["uncertainties"] = ([{"kind": issue["kind"], "detail": issue} for issue in audit["issues"]]
                                or [{"kind": "semantic_review", "detail": "Read negation, comparison scope and terminology in context."}])
+    if gaps:
+        result["uncertainties"] = gaps + [item for item in result["uncertainties"] if item.get("kind") != "semantic_review"]
     result["change_records"] = [{"action": "align", "segments": len(translated)},
                                 {"action": "audit", "issue_counts": audit["issue_counts"]}]
     contract_tools.dump(args.output_root / "translation-audit.json", audit)
@@ -92,7 +95,8 @@ def finalize(args) -> int:
     markdown = []
     for segment in translated:
         markdown.extend((f"## {segment['segment_id']}", "", segment["source"], "",
-                         segment["translation"], ""))
+                         segment["translation"], "",
+                         str(segment["source_locator"]), ""))
     (args.output_root / "translation.md").write_text("\n".join(markdown).rstrip() + "\n", encoding="utf-8")
     report = contract_tools.verify(case, result, args.input_root, args.output_root)
     contract_tools.dump(args.output_root / "validation.json", report)
