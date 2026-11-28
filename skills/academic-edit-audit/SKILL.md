@@ -7,9 +7,7 @@ description: "Polish academic prose into a complete editable manuscript with sen
 
 ## 快速开始
 
-先运行示例确认逐句修订和关键事实保留。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
-
-在赛题环境读 `/input/case.json`、题面和指定稿件。先落盘，再按示例结构填写原句、改句和定位。用完整原文维护段落顺序，格式敏感时优先保留原稿样式与可编辑对象。
+先读 `/input/case.json`、题面和原稿。按作者指定的顺序保留章节标题、段落、图注及各语言版本。逐句直接改写，原句与修改理由共用定位。遇双语稿，将对应论断的对象、数值、否定范围和图表指向放在一起读；两个原文不一致时，依据指定的权威底稿处理。若材料无法定夺，保留双方读数，把两处句号 ID 和具体差异交给作者。
 
 ```bash
 python scripts/edit_workbench.py scaffold /input/case.json
@@ -21,7 +19,7 @@ python scripts/edit_workbench.py scaffold /input/case.json
 python scripts/edit_workbench.py finalize /input/case.json /app/work/edits.json --input-root /input --output-root /app/output
 ```
 
-它会输出 `result.json`、可编辑 `polished.md`、逐句 `revision-log.md` 与 `edit-audit.json`。每个改句必须有具体 `edit_type` 和 `reason`；需保留原句的修改用 `status: rejected`。
+使用 [manifest 示例](examples/input.json)。`source` 和 `target` 用相同的 id 顺序，保留独立标题行。每个改句填写 `edit_type` 与 `reason`。仅同语替换规则放入 `glossary`（字段 `source,target`）；跨语言术语对应放入 `terminology`。若原稿要求解释缩写而材料缺失，保留符号并在 `abbreviations` 标记待确认，向作者索取全称。每项待确认事实在 `uncertainties` 填入 `source_ids`、`query`，写清两处读法或缺少的材料；它会连同原文定位写入交付稿的逐句修改说明。运行后打开 `result.json`、`polished.md`、`revision-log.md` 核对请求的实际内容。[最小可运行示例](references/output-contract.md#最小可运行示例)。
 
 ## 修改准则
 

@@ -181,6 +181,17 @@ def main() -> int:
     early = scaffold(case, args.input_root)
     dump(args.output_root / "result.json", early)
     data = load(args.manifest)
+    # A bilingual correspondence or descriptive term is useful to an editor but
+    # cannot be applied as a same-language replacement rule.
+    terms = data.get("terminology", []).copy()
+    replacements = []
+    for term in data.get("glossary", []):
+        if isinstance(term, dict) and all(isinstance(term.get(k), str) and term[k].strip()
+                                          for k in ("source", "target")):
+            replacements.append(term)
+        else:
+            terms.append(term)
+    data["glossary"] = replacements
     polished, changes, rejected, evidence = render(data)
     originals = {row["id"]: row["text"] for row in data["source"]}
     shipped = [{**row, "text": originals[row["id"]]}
@@ -196,14 +207,33 @@ def main() -> int:
     blocking = [x for x in alignment["issues"] if x["kind"] not in {"glossary_variant"}]
     terminology = [{"canonical": x.get("target"), "source": x.get("source"),
                     "disallowed": x.get("disallowed", [])} for x in data.get("glossary", [])]
+    queries = []
+    sources_by_id = {str(row["id"]): row for row in data["source"]}
+    for note in data.get("uncertainties", []):
+        item = dict(note) if isinstance(note, dict) else {"query": str(note)}
+        ids = item.get("source_ids", [])
+        if isinstance(ids, str):
+            ids = [ids]
+        if not isinstance(ids, list):
+            errors.append("source_ids on an author query must be a list")
+            ids = []
+        if any(str(key) not in sources_by_id for key in ids):
+            errors.append("author query references an unknown source segment")
+        item["passages"] = [sources_by_id[str(key)] for key in ids if str(key) in sources_by_id]
+        if not item.get("query") and not item.get("detail"):
+            errors.append("author query needs its unresolved question or detail")
+        queries.append(item)
     result = early
+    abbreviation_rows = list(data.get("abbreviations", []))
+    listed = {v.get("abbreviation") for v in abbreviation_rows if isinstance(v, dict)}
+    abbreviation_rows.extend(row for row in abbreviations(polished) if row["abbreviation"] not in listed)
     payload = {"polished_text": polished, "changes": changes, "rejected_changes": rejected,
-               "terminology": terminology, "abbreviations": abbreviations(polished), "evidence": evidence}
+               "terminology": terminology + terms, "abbreviations": abbreviation_rows, "evidence": evidence}
     for key, value in payload.items():
         if key in fields(case) or key in {"polished_text", "changes", "evidence"}:
             result[key] = fit(case, key, value)
-    result["status"] = "success" if not errors and not blocking else "partial"
-    result["uncertainties"] = ([{"kind": "edit_review", "detail": x} for x in errors] +
+    result["status"] = "success" if not errors and not blocking and not queries else "partial"
+    result["uncertainties"] = (queries + [{"kind": "edit_review", "detail": x} for x in errors] +
                                [{"kind": x["kind"], "detail": json.dumps(x, ensure_ascii=False)} for x in blocking])
     result["change_records"] = [{"action": "language_edit", "accepted": len(changes),
                                   "rejected": len(rejected)},
@@ -223,6 +253,13 @@ def main() -> int:
     for row in rejected:
         change_lines += [f"## {row['id']} — rejected", "", f"- Retained: {row['original']}",
                          f"- Proposed edit: {row['edited']}", f"- Reason: {row['reason']}", ""]
+    if queries:
+        change_lines += ["## Author queries", ""]
+        for item in queries:
+            change_lines += [str(item.get("query") or item.get("detail") or item), ""]
+            for segment in item["passages"]:
+                change_lines += [f"- {segment.get('locator') or segment['id']} — {segment['text']}"]
+            change_lines.append("")
     (args.output_root / "revision-log.md").write_text("\n".join(change_lines), encoding="utf-8")
     print(json.dumps({"status": result["status"], "issues": len(blocking),
                       "issue_counts": alignment["issue_counts"], "errors": errors}, ensure_ascii=False))
