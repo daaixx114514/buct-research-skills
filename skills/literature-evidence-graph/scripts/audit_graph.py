@@ -89,6 +89,13 @@ def audit(raw):
         if not alias or not canonical or not decision or not row.get("basis"):
             errors.append(f"alias record {index} needs alias, canonical, decision and basis")
             continue
+        if decision == "resolve_coreference":
+            # A contextual pronoun points to one mention, never a global corpus alias.
+            refs = row.get("evidence_ids", [])
+            scope = {evidence[k]["source"] for k in refs if k in evidence and evidence[k].get("source")}
+            if canonical not in nodes or not refs or any(k not in evidence for k in refs) or len(scope) != 1:
+                errors.append(f"alias record {index}: coreference needs an existing node and one source scope")
+            continue
         if decision not in {"merge", "keep_separate", "do_not_merge", "unresolved"}:
             errors.append(f"alias record {index}: unsupported decision {decision}")
         if decision == "merge" and canonical not in nodes:
@@ -161,6 +168,7 @@ def main():
     p.add_argument("graph", type=Path)
     p.add_argument("--graphml", type=Path)
     p.add_argument("--report", type=Path)
+    p.add_argument("--query-report", type=Path, help="Replay queries[].selector and save matches and evidence IDs")
     p.add_argument("--path", nargs=2, metavar=("SOURCE", "TARGET"))
     p.add_argument("--relation")
     p.add_argument("--hops", type=int, choices=range(1, 7), default=2)
@@ -168,11 +176,21 @@ def main():
     raw = json.loads(args.graph.read_text(encoding="utf-8-sig"))
     result = audit(raw)
     normalized = result.pop("normalized")
-    if result["ok"]:
+    alias_review_only = result["errors"] and all(msg.startswith("alias record ") for msg in result["errors"])
+    if result["ok"] or alias_review_only:
+        # Edges already have stable endpoints. An unsettled alias decision need not
+        # block their export or execution; the audit still reports partial failure.
         if args.graphml:
             graphml(normalized, args.graphml)
         if args.path:
             result["query"] = paths(normalized, *args.path, args.hops, args.relation)
+        if args.query_report:
+            from query_edges import replay
+            execution = replay(normalized)
+            args.query_report.parent.mkdir(parents=True, exist_ok=True)
+            args.query_report.write_text(json.dumps(execution, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            result["errors"].extend(execution["errors"])
+            result["ok"] = not result["errors"]
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
