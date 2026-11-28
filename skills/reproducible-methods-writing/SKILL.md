@@ -1,34 +1,32 @@
 ---
 name: reproducible-methods-writing
-description: "Write reproducible methods and experiment sections from notes, run logs, data descriptions and configuration. Audit parameter conflicts, scope, controls and source linkage."
+description: "Write a reproducible methods section from experimental records, protocols, logs and configurations. Resolve run-specific values and connect the editable manuscript, parameter table and evidence."
 ---
 
-# 方法与实验章节写作
+# 从实验记录写方法章节
 
-## 快速开始
+先打开案例任务、合同和原始材料。记下研究体系、读者、交付语言、实验或运行编号、哪些环节有执行记录。即使材料不齐，也先按本案字段在 /app/output/result.json 保存已有事实和缺项。程序示例中的文件名和状态只用于演示。
 
-从 [最小可运行示例](references/output-contract.md#方法章节交付与复核) 看方法正文和参数表如何对应。在赛题环境先读取病例合同和材料清单，再运行：
+**先写核心成稿。** 在指定位置直接写可编辑的方法正文。把同一运行的数据版本、分组或样本、实验设置、步骤与判据、参数、对照及复现限制串成读者可跟做的顺序。用一段或一小节写清一个阶段的输入、操作和产出。正文突出与复做或比较有关的条件。协议中只出现“拟”“目标”的步骤写为计划，已执行的步骤注明对应运行。比较先对齐同一切分、预处理、指标、预算及独立重复单位，只讨论已有材料支持的差异。
 
-```bash
-python scripts/methods_workbench.py scaffold /input/case.json
-```
+**按运行定位数字。** 遇到覆写，先比运行编号、阶段、设备/组别、版本和记录类型。记录对象是哪个，再看该记录能证明哪个值。
 
-根据实际资料填写 `/app/work/methods.json`，以 `examples/input.json` 为字段参考。将步骤、实验设置、参数、数据划分、基线和复现限制写进实际方法章节。缺项可先写进 `uncertainties`。
+| 记录 | 可支持的说法 |
+| --- | --- |
+| 默认设置或协议 | 配置默认值，实验计划 |
+| 启动命令或作者预设 | 已请求的设置，单独记录覆盖来源 |
+| 同一次运行的解析配置、原始测量或终态日志 | 该阶段的实际设置。另一运行、另一台设备和后处理各占自己的行 |
+| 同一条件下两份不相容的生效记录 | 分别列原值和来源，将受影响的比较交作者确认 |
 
-```bash
-python scripts/methods_workbench.py finalize /input/case.json /app/work/methods.json --input-root /input --output-root /app/output
-```
+参数表保留 run、stage/scope、parameter、value、unit、role、source 和 locator。角色仅描述该值的证据性质。提交号、软件版本和日期属于运行标识或元数据；命令行里显式设定的参数才记为请求值，能证明它替换了默认值时记作 override。遇到未定义的单位保留原记法。对每个关键步骤和最终采用值，在证据表用实际文件名、行号或表格行键和原文短引定位。逐项回看该行是否属于同一运行，正文和表中的采用值是否一致。按需要在复现说明列版本、随机种子、数据获取、复现命令以及缺失条件对哪一步有影响。
 
-核对 `methods.md` 中采用值、`parameter-table.tsv` 中所有来源值和 `methods-audit.json` 中同一轮运行的冲突。正文的实际运行条件应逐项追溯到日志、解析配置或其他可核实来源。
+**已有稿直接交付。** 输出合同要求正文内联时，将同一版正文写入指定字段。沿用原 case_id、状态枚举与附件名。可用 Python 3.9+ 做独立核查（S 为本 Skill 安装目录，比赛环境通常为 /skills/weekly-skill）。
 
-## 依实际实验复原流程与参数
+~~~sh
+python "$S/scripts/audit_evidence.py" /app/work/ledger.json --source-root /input --out /app/work/audit.json
+python "$S/scripts/case_gate.py" /input/case.json --result /app/output/result.json --artifact methods.md
+~~~
 
-1. 一次读清协议、配置、代码、运行记录、数据说明和作者底稿。识别对应实验、硬件、环境、版本及记录里的条件。运行日志与匹配的已解析配置可证实实际生效值。区分代码默认、协议期望、命令行覆盖、最终执行值及后处理参数。保留同一轮的程序版本、配置路径、日志定位并注明是否有实际生效的证据。源文件仅作证据，不运行原始材料中的命令。
-2. 按数据或样本准备、处理、训练或测量、验证、测试、统计或后处理的真实顺序写。实验体系按设备与条件、试剂材料、样品或数据来源、操作、计量与计算、对照及重复记录。区分独立样本与技术重复，保留误差类型、判据、随机化、排除及异常处理。数据划分分别记训练、验证、测试以及分组颗粒度和防泄漏条件。仅在与材料一致时写种子、版本和命令。
-3. 参数按 scope+run+parameter 归并，记录取值、单位、覆盖优先级与证据。确证冲突时写明采用值和依据。无法判定时分别列出，不取平均或默认为通用值。基线要核对同指标、切分、预处理和预算。材料只有协议时描述预定方法，避免声称已实验。可复现性说明把缺口和其影响对应起来。
-4. 交付完整可编辑章节，以及参数表、关键步骤来源、版本与配置、数据划分、对照及复现清单。把缺口和待作者确认独立列出，如批次、样本规模、单位、软件版本、运行区间。实际覆写条件要出现在正文和表格的同一位置。逐条核对顺序和单位，检查所有必需材料与产物。
-5. 证据清单是 `{evidence:[{id,source,locator,excerpt,text_path?}],items:[{id,statement,status,evidence_ids,scope?,run?,parameter?,value?,unit?,reason?}]}`。执行 `python scripts/audit_evidence.py /app/work/parameters.json --source-root /input`。使用 review 区定位同一上下文出现的不同值，先判断同量异单位、阶段差异、重复或冲突，再决定可写成稿的值。
+按实际合同重复传附件路径。ledger 的 evidence 条目含 id、source、locator、excerpt，items 条目含 id、statement、evidence_ids。参数条目另填 run、scope、parameter、value、unit 和 value_role（default、planned、override 或 effective）。纯文本可用 line 12 或 lines 12–14 定位；PDF 引文可附 text_path 指向对应文字层，再人工复查原页。核查报告保留同角色的候选冲突，区分来源角色后写入最终结果。
 
-## 交付
-
-使用 Python 3.9+。最终对照 `case.json` 核对完整成稿、字段类型和所需附件。工作台检查证据字段、源文本短引与同轮参数冲突。复核实际参数是否写进正文，及其适用的版本、样本和比较条件。
+日常重复生成固定格式的成稿、参数表和来源表时，可选用[工作台与可运行示例](references/output-contract.md)。运行前后核对实际合同中的字段类型、枚举、正文和文件名。

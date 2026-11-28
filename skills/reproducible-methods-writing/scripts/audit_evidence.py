@@ -24,12 +24,37 @@ def audit(data, root):
         lookup[key] = ev
         if not ev.get("source") or not ev.get("locator") or not ev.get("excerpt"):
             errors.append(f"{key}: needs source, locator and excerpt")
-        if ev.get("text_path") and ev.get("excerpt"):
-            path = (root / ev["text_path"]).resolve()
-            if not path.is_relative_to(root.resolve()) or not path.is_file():
+        if not ev.get("excerpt"):
+            continue
+        source_name = ev.get("text_path") or ev.get("source")
+        if not isinstance(source_name, str):
+            continue
+        path = (root / source_name).resolve()
+        if not path.is_relative_to(root.resolve()) or not path.is_file():
+            if ev.get("text_path"):
                 errors.append(f"{key}: unreadable text_path")
-            elif fold(ev["excerpt"]) not in fold(path.read_text(encoding="utf-8-sig")):
-                errors.append(f"{key}: excerpt absent from indicated extracted source")
+            continue
+        if not ev.get("text_path") and path.suffix.lower() not in {
+            ".txt", ".md", ".csv", ".tsv", ".json", ".jsonl", ".ini", ".cfg",
+            ".yaml", ".yml", ".log", ".py", ".toml"
+        }:
+            continue
+        body = path.read_text(encoding="utf-8-sig")
+        # A textual line locator refers to this file. PDF/page locators can
+        # instead point to an extracted-text companion using text_path.
+        line_range = re.match(
+            r"^(?:lines?\s+|L)([1-9]\d*)(?:\s*[-–—]\s*L?([1-9]\d*))?(?=$|[,;: (])",
+            str(ev.get("locator", "")), re.IGNORECASE)
+        if line_range:
+            first = int(line_range[1])
+            last = int(line_range[2] or first)
+            lines = body.splitlines()
+            if first > last or last > len(lines):
+                errors.append(f"{key}: line range outside {source_name}")
+                continue
+            body = "\n".join(lines[first-1:last])
+        if fold(ev["excerpt"]) not in fold(body):
+            errors.append(f"{key}: excerpt absent from indicated source location")
     ids = set()
     for item in data.get("items", []):
         key = item["id"]
