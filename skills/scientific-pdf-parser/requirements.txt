@@ -1,0 +1,10 @@
+# Scientific PDF Parser — dependencies (install in preference order)
+
+# Primary backend: block coordinates, tables, font info (recommended)
+pymupdf>=1.23.0
+
+# Fallback backend (optional)
+pdfplumber>=0.10.0
+
+# OCR for scanned PDFs (optional; also needs the tesseract binary installed)
+pytesseract>=0.3.10

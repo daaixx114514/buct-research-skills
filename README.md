@@ -15,6 +15,8 @@
 | 方法与实验章节写作 | [SKILL.md](skills/reproducible-methods-writing/SKILL.md) | 同一上下文的参数冲突和源文件位置 |
 | LaTeX 写作与编译 | [SKILL.md](skills/latex-evidence-build/SKILL.md) | 清洁复编、引用收敛和成稿数值 |
 
+> 补充：`skills/scientific-pdf-parser/` 是「文献文档解析」的另一实现，重点强化双栏阅读顺序判定、页眉页脚分离、表格假阳性过滤、矢量图按题注定位与参考文献拆分，可与 `pdf-layout-evidence` 的合同工具互补。
+
 ## 使用
 
 选取对应目录，将其安装为 Agent Skill，或在任务里明确让 Agent 读取该目录的 SKILL.md。每题的入口说明提供调用示例、依赖及复核步骤。常规脚本使用 Python 3.9+ 标准库。PDF 几何提取使用 PyMuPDF 或 Poppler。TriG 导出可用 RDFLib 检查序列化。运行输入、工作目录和结果目录由每次调用提供。
@@ -24,6 +26,7 @@
 各工作流的常用入口：
 
 - PDF：`skills/pdf-layout-evidence/scripts/build_result.py`
+- PDF（改进引擎）：`skills/scientific-pdf-parser/scripts/parse_pdf.py`
 - 翻译：`skills/bilingual-paper-alignment/scripts/translation_workbench.py`
 - 结构化笔记：`skills/paper-evidence-notes/scripts/notes_workbench.py`
 - 知识图谱：`skills/literature-evidence-graph/scripts/audit_graph.py`
