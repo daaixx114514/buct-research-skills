@@ -119,7 +119,7 @@ def decision_map(records: list[dict], decisions: list[dict]) -> tuple[dict[str, 
     log, errors = [], []
     record_ids = set(aliases)
     for row in decisions:
-        ids = [str(x) for x in row.get("ids", [])]
+        ids = list(dict.fromkeys(str(x) for x in row.get("ids", row.get("record_ids", []))))
         action = row.get("decision", row.get("action", "pending"))
         if len(ids) < 2 or any(x not in record_ids for x in ids):
             errors.append(f"invalid merge decision IDs: {ids}")
@@ -129,12 +129,23 @@ def decision_map(records: list[dict], decisions: list[dict]) -> tuple[dict[str, 
             if not canonical or canonical not in ids or not row.get("basis"):
                 errors.append(f"merge {ids} needs canonical_id within IDs and a basis")
                 continue
-            for key in ids:
-                aliases[key] = canonical
+            group = {aliases[key] for key in ids}
+            for key in aliases:
+                if aliases[key] in group:
+                    aliases[key] = canonical
         elif action not in {"keep_separate", "pending"}:
             errors.append(f"unsupported decision {action} for {ids}")
         log.append({"action": action, "ids": ids, "canonical_id": row.get("canonical_id"),
                     "basis": row.get("basis", "requires review")})
+    # A version conflict invalidates the collapse. Keep all members visible for review.
+    disputed = {aliases[x] for row in log if row["action"] == "keep_separate"
+                for i, x in enumerate(row["ids"]) for y in row["ids"][i + 1:]
+                if aliases[x] == aliases[y]}
+    for key, canonical in list(aliases.items()):
+        if canonical in disputed:
+            aliases[key] = key
+    if disputed:
+        errors.append("conflicting merge and keep_separate decisions: " + ", ".join(sorted(disputed)))
     return aliases, log, errors
 
 
@@ -262,10 +273,12 @@ def main() -> int:
     aliases, decision_log, decision_errors = decision_map(records, data.get("merge_decisions", []))
     text, events, rewrite_errors, numbering = rewrite_numeric(body_text(data, args.input_root), records, aliases)
     candidate_report = audit_citations.candidates(records)
-    decided_pairs = {frozenset(map(str, x.get("ids", []))) for x in data.get("merge_decisions", [])
-                     if x.get("decision", x.get("action")) in {"merge", "keep_separate"}}
+    separate = {frozenset((aliases[x], aliases[y])) for row in decision_log
+                if row["action"] == "keep_separate" for i, x in enumerate(row["ids"])
+                for y in row["ids"][i + 1:]}
     pending_pairs = [x for x in candidate_report["candidate_pairs"]
-                     if frozenset(map(str, x["ids"])) not in decided_pairs]
+                     if len({aliases[k] for k in x["ids"]}) > 1
+                     and frozenset(aliases[k] for k in x["ids"]) not in separate]
     by_id = {str(x["id"]): x for x in records}
     numbered = []
     for stable, number in sorted(numbering.items(), key=lambda x: x[1]):
@@ -295,9 +308,10 @@ def main() -> int:
         row = dict(claim)
         original_ids = [str(x) for x in claim.get("citation_ids", [])]
         stable_ids = [aliases.get(x, x) for x in original_ids]
-        if stable_ids != original_ids:
-            row["canonical_ids"] = stable_ids
-            row["citation_numbers"] = [numbering[x] for x in stable_ids if x in numbering]
+        row["source_numbering"] = {x: by_id[x].get("number") for x in original_ids if x in by_id}
+        row["canonical_ids"] = stable_ids
+        row["citation_numbers"] = list(dict.fromkeys(numbering[x] for x in stable_ids if x in numbering))
+        row["mapping_note_scope"] = "The locator and support note describe the input manuscript. citation_numbers refer to the synchronized manuscript."
         normalized_claims.append(row)
     errors = decision_errors + rewrite_errors + claim_errors + metadata_errors
     errors.extend(f"malformed identifier: {x}" for x in candidate_report["review"])

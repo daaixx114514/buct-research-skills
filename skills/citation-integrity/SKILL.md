@@ -7,9 +7,11 @@ description: "Insert, deduplicate, renumber and synchronize academic citations a
 
 ## 快速开始
 
-先运行示例确认稳定文献 ID 和首次出现顺序。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
+先从稿件的句末、表格单元、图注和附录收集有引文的原句。把每个来源的原始编号和稳定 ID 连到“哪一版文献的哪一段支持这句话”。草稿中的计划和期刊中的实测值分别归属各自版本。同步编号前记录来源判断，完成后抽查同一记录在不同段落里是否出现同一个新编号。
 
-在赛题环境读稿件、文献库和合同。先保存结果，再按示例结构准备正文、原始书目编号、稳定键、去重决定和逐句出处。编号制由脚本重排，作者年份制按题目要求渲染后独立核对作者、年份与后缀。
+仅清理编号时用 `body_path` 指向完整原稿，或逐字复制到 `body`。需要插入或纠正引用时只改变目标句的标记，在 `claims[].support_note` 中记录来源内的定位、最短直接引文和支持范围。无法识别的旧号保留在原来句中交给脚本处理，让未知号与同一括号中能确认的引用分别显现。
+
+在 `merge_decisions` 内为每项判断填 `ids`、`decision`、`basis`；合并项还要明确 `canonical_id`。例如 `{"ids":["journal","mirror"],"decision":"merge","canonical_id":"journal","basis":"same normalized DOI and journal record"}`。镜像合并后，审查该出版物与其他版本的一次区分可应用到整组镜像。缺少判断的配对保留待核。原始字典值和源编号可见于输入清单，输出编号以稳定身份为准。首次使用可核对[最小示例](references/output-contract.md#最小可运行示例)。
 
 ```bash
 python scripts/citation_workbench.py scaffold /input/case.json
