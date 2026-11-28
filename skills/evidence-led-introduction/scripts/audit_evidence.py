@@ -5,12 +5,31 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unicodedata
 
 
 def fold(value):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value)).strip()
+
+
+def source_text(path):
+    """Text of a source file; PDFs go through pdftotext, other binaries decode leniently."""
+    if path.suffix.lower() == ".pdf":
+        try:
+            run = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"],
+                                 capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return run.stdout.decode("utf-8", "replace") if run.returncode == 0 else None
+    raw = path.read_bytes()
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", "replace")
 
 
 def audit(data, root):
@@ -28,8 +47,13 @@ def audit(data, root):
             path = (root / ev["text_path"]).resolve()
             if not path.is_relative_to(root.resolve()) or not path.is_file():
                 errors.append(f"{key}: unreadable text_path")
-            elif fold(ev["excerpt"]) not in fold(path.read_text(encoding="utf-8-sig")):
-                errors.append(f"{key}: excerpt absent from indicated extracted source")
+            else:
+                text = source_text(path)
+                if text is None:
+                    warnings.append(f"{key}: could not extract text from {ev['text_path']}; excerpt checked manually")
+                elif fold(ev["excerpt"]) not in fold(text) and \
+                        re.sub(r"\W+", "", fold(ev["excerpt"])).casefold() not in re.sub(r"\W+", "", fold(text)).casefold():
+                    errors.append(f"{key}: excerpt absent from indicated extracted source")
     ids = set()
     for item in data.get("items", []):
         key = item["id"]

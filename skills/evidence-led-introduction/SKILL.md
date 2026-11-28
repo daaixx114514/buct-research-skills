@@ -7,21 +7,24 @@ description: "Write a complete introduction and related work from source-linked 
 
 ## 快速开始
 
-先读合同、作者稿和文献，在同一张比较表中区分“可直接比较的测量量”和“只能并列说明的设计差异”。先为每项外部工作分配稿内引文标记，再写相关工作；比较统计量、分母、时段或条件不同时，只写材料支持的差异。作者稿中的已完成工作靠图、表或方法位置落地。
+先运行示例看相关工作、研究空白和稿内贡献如何逐条对应。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
+
+先读合同、作者稿和所给文献。先落盘，再按完整示例填写四部分成稿、证据、比较矩阵和依赖关系。比较轴先从实际材料里找，再确认适用条件是否可比。
 
 ```bash
-python scripts/introduction_workbench.py scaffold /input/case.json
+S=/skills/weekly-skill
+python3 $S/scripts/introduction_workbench.py scaffold /input/case.json
 ```
 
-执行：
+读材料：列出 `/input` 下除 case.json、task.md 外的每个文件，逐个打开。PDF 用 `pdftotext -layout file.pdf /app/work/file.txt` 抽文本，扫描页另用渲染图回看；把抽出的 `.txt` 路径写进证据的 `text_path`，`source` 保留原文件名，`locator` 写页码或节号。每份文献在正文中至少出现一次，或在 `uncertainties` 说明为何不用（重复、不相关、无法读取）。
+
+草稿写到 `/app/work/introduction.json`（结构同 `examples/input.json`），不要放进 `/input` 或 `/app/output`。执行：
 
 ```bash
-python scripts/introduction_workbench.py finalize /input/case.json /app/work/introduction.json --input-root /input --output-root /app/output
+python3 $S/scripts/introduction_workbench.py finalize /input/case.json /app/work/introduction.json --input-root /input --output-root /app/output
 ```
 
-输出包括完整 `introduction.md`、`claim-evidence-map.json`、`comparison-matrix.tsv`、`intro-audit.json` 和合同完整的 `result.json`。
-
-稿件使用编号制时为每个引用补一条 `references` 记录，例如 `{"label":"1","entry":"Author (year). Title as supplied.","evidence_ids":["E1"]}`，正文写 `[1]` 或 `[1,2]`。作者年份制可沿用其原始标记。用输入文件真实提供的元数据；多项来源即使来自同一 TSV，也按其中的行区分。作者稿位置可直接写图表号。将影响比较或空白判断的证据不足写入 `uncertainties`，注明缺什么、影响哪一结论；证据为空时，先完成作者稿可支撑的部分。示例与接口见[最小可运行示例](references/output-contract.md#最小可运行示例)。
+输出包括完整 `introduction.md`、`claim-evidence-map.json`、`comparison-matrix.tsv`、`intro-audit.json` 和合同完整的 `result.json`。审计报错时按 `intro-audit.json` 的 `errors` 改草稿后再跑一次；`uncited_materials` 列出的文件要补引用或写明排除理由。脚本异常时也会先写出 `introduction.md` 和 `result.json`，不要留空交付。
 
 ## 论证规则
 
@@ -30,5 +33,6 @@ python scripts/introduction_workbench.py finalize /input/case.json /app/work/int
 3. 空白使用“目标场景 → 已有覆盖 → 未解决约束”的链，`depends_on` 指向比较论断，并用 `scope` 将结论限定在所给材料和条件内。
 4. 贡献逐项对应作者稿中的方法、数据、图表或结果。其证据标记 `source_kind: manuscript|author_material`，贡献标记 `work_status: completed|planned`，不得把计划写成已验证结果。
 5. 四部分必须为可发表的连贯成稿，而非提纲；同时保留比较表和论断—证据表供复核。
+6. 引用沿用作者稿或任务指定的格式（编号制或作者–年份制）；作者、年份、题名只取材料中真实给出的元数据，缺项写入 `uncertainties`，不补造 DOI 或期刊名。
 
 合同规则见 [references/output-contract.md](references/output-contract.md)。缺节、无证据的外部论断、无比较依赖的空白或无稿内证据的贡献都不得标记成功。

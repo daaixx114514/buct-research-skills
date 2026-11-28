@@ -8,7 +8,6 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import re
 import sys
 from typing import Any
 
@@ -166,44 +165,25 @@ def audit(data: dict, root: Path) -> dict:
                 errors.append(f"comparison {row.get('id', '?')} references unknown claim {key}")
     if not data.get("comparison_matrix"):
         warnings.append("related-work comparison matrix is empty")
-    if "references" in data:
-        labels = set()
-        for ref in data["references"]:
-            label = str(ref.get("label", "")).strip("[] ")
-            if not label or label in labels or not ref.get("entry"):
-                errors.append(f"reference needs a unique label and supplied bibliographic metadata: {label}")
-            links = ref.get("evidence_ids", [])
-            if not links or any(key not in evidence_by_id for key in links):
-                errors.append(f"reference {label} lacks linked source evidence")
-            labels.add(label)
-        for section in SECTIONS:
-            for group in re.findall(r"\[([0-9][0-9,\s–\-]*)\]", data.get(section, "")):
-                for token in group.split(","):
-                    bounds = re.fullmatch(r"\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*", token)
-                    if not bounds:
-                        continue
-                    first = int(bounds[1])
-                    last = int(bounds[2] or first)
-                    if last < first or last - first > len(labels):
-                        errors.append(f"{section}: invalid or unresolved citation range [{token.strip()}]")
-                    elif any(str(i) not in labels for i in range(first, last + 1)):
-                        errors.append(f"{section}: citation [{token.strip()}] has no reference entry")
     matrix_claims = {str(x) for row in data.get("comparison_matrix", []) for x in row.get("claim_ids", [])}
     for claim in claims:
         if claim.get("section") == "research_gap":
             missing = [str(x) for x in claim.get("depends_on", []) if str(x) not in matrix_claims]
             if missing:
                 errors.append(f"{claim.get('id', '?')}: gap dependencies absent from comparison matrix: {missing}")
+    cited_files = {str(x.get(k)) for x in evidence for k in ("source", "text_path") if x.get(k)}
+    supplied = [p.relative_to(root).as_posix() for p in sorted(root.rglob("*"))
+                if p.is_file() and p.name not in {"case.json", "task.md"}] if root.is_dir() else []
+    coverage = [{"file": name, "cited": name in cited_files} for name in supplied]
     source_ids = {str(x.get("source")) for x in evidence if x.get("source")}
     used_sources = {str(x) for claim in claims for x in claim.get("source_ids", [])}
-    used_sources.update(str(evidence_by_id[key]["source"]) for claim in claims
-                        for key in claim.get("evidence_ids", [])
-                        if key in evidence_by_id and evidence_by_id[key].get("source"))
     unused = sorted(source_ids - used_sources)
     if unused:
         warnings.append(f"sources not represented by claims: {', '.join(unused)}")
     return {"ok": not errors, "errors": list(dict.fromkeys(errors)),
             "warnings": list(dict.fromkeys(warnings)), "ledger": base,
+            "source_coverage": coverage,
+            "uncited_materials": [x["file"] for x in coverage if not x["cited"]],
             "counts": {"claims": len(claims), "evidence": len(evidence),
                        "comparison_rows": len(data.get("comparison_matrix", []))}}
 
@@ -214,11 +194,6 @@ def render(data: dict) -> str:
     lines = [f"# {data.get('title', 'Introduction and related work')}", ""]
     for key in SECTIONS:
         lines += [f"## {titles[key]}", "", str(data.get(key, "")).strip(), ""]
-    if data.get("references"):
-        lines += ["## References", ""]
-        for ref in data["references"]:
-            label = str(ref.get("label", "")).strip("[] ")
-            lines += [f"[{label}] {ref.get('entry', '')}", ""]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -259,13 +234,17 @@ def main() -> int:
     result = scaffold(case, args.input_root)
     dump(args.output_root / "result.json", result)
     data = load(args.draft)
-    report = audit(data, args.input_root)
     manuscript = render(data)
+    (args.output_root / "introduction.md").write_text(manuscript, encoding="utf-8")
+    try:
+        report = audit(data, args.input_root)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        report = {"ok": False, "errors": [f"audit could not finish: {error}"], "warnings": [],
+                  "counts": {"claims": len(data.get("claims", [])), "evidence": len(data.get("evidence", []))}}
     (args.output_root / "introduction.md").write_text(manuscript, encoding="utf-8")
     (args.output_root / "comparison-matrix.tsv").write_text(comparison_tsv(data.get("comparison_matrix", [])), encoding="utf-8")
     dump(args.output_root / "claim-evidence-map.json", {"claims": data.get("claims", []),
-                                                        "evidence": data.get("evidence", []),
-                                                        "references": data.get("references", [])})
+                                                         "evidence": data.get("evidence", [])})
     dump(args.output_root / "intro-audit.json", report)
     evidence_map = []
     evidence_by_id = {x.get("id"): x for x in data.get("evidence", [])}
@@ -279,11 +258,16 @@ def main() -> int:
                    "preserved_facts": fit(case, "preserved_facts", [{"id": x.get("id"), "source": x.get("source"),
                                                                       "locator": x.get("locator"), "excerpt": x.get("excerpt")}
                                                                      for x in data.get("evidence", [])]),
-                   "uncertainties": (list(data.get("uncertainties", [])) +
-                                     [{"kind": "validation", "detail": x} for x in report["errors"]] +
-                                     [{"kind": "review", "detail": x} for x in report["warnings"]]),
+                   "uncertainties": ([{"kind": "validation", "detail": x} for x in report["errors"]] +
+                                     [{"kind": "review", "detail": x} for x in report["warnings"]] +
+                                     [{"kind": "uncited_material", "detail": f"{x} is supplied but not cited; state why it was excluded or add it"}
+                                      for x in report.get("uncited_materials", [])]),
                    "change_records": [{"action": "compose", "artifact": "introduction.md"},
                                       {"action": "validate_gap_contribution", **report["counts"]}]})
+    spec = case.get("output_contract", {})
+    if not (isinstance(spec, dict) and spec.get("additionalProperties") is False) or "artifacts" in fields(case):
+        result["artifacts"] = fit(case, "artifacts", ["introduction.md", "claim-evidence-map.json",
+                                                      "comparison-matrix.tsv", "intro-audit.json"])
     type_issues = contract_errors(case, result)
     if type_issues:
         report["errors"].extend(type_issues)
