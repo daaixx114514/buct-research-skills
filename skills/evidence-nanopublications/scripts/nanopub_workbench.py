@@ -108,6 +108,16 @@ def normalized_records(data: dict) -> list[dict]:
     rows = []
     for raw in data.get("records", []):
         row = json.loads(json.dumps(raw, ensure_ascii=False))
+        quantity = row.get("object")
+        if (isinstance(quantity, dict) and set(quantity) == {"value", "unit"}
+                and type(quantity["value"]) in (str, int, float)
+                and str(quantity["value"]).strip() and isinstance(quantity["unit"], str)
+                and quantity["unit"].strip()):
+            row["object_quantity"] = quantity
+            row["object"] = f"{quantity['value']} {quantity['unit']}"
+        elif isinstance(quantity, dict) and quantity:
+            row["object_structured"] = quantity
+            row["object"] = json.dumps(quantity, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         semantic = {key: row.get(key) for key in ("subject", "predicate", "object", "statement", "conditions")}
         row.setdefault("id", "np-" + nanopub.digest(semantic)[:16])
         row.setdefault("conditions", {})
@@ -201,8 +211,7 @@ def jsonld(records: list[dict]) -> dict:
                "dct": "http://purl.org/dc/terms/", "ev": "urn:paper-evidence:terms:"}
     graph = []
     for row in records:
-        uid = nanopub.digest([row.get(k) for k in ("subject", "predicate", "object", "statement", "conditions", "evidence")])
-        base = f"urn:paper-evidence:np:{uid}"
+        base = nanopub.publication_iri(row)
         graph.append({"@id": base, "@type": "np:Nanopublication",
                       "np:hasAssertion": {"@id": base + ":assertion"},
                       "np:hasProvenance": {"@id": base + ":provenance"},
@@ -248,10 +257,13 @@ def main() -> int:
     args.output_root.mkdir(parents=True, exist_ok=True)
     result = scaffold(case, args.input_root)
     dump(args.output_root / "result.json", result)
-    records = normalized_records(load(args.ledger))
+    ledger = load(args.ledger)
+    records = normalized_records(ledger)
     report = audit(records, args.input_root)
     invalid = set(report["invalid_record_indices"])
     accepted = [row for index, row in enumerate(records) if index not in invalid]
+    for row in accepted:
+        row["nanopub_iri"] = nanopub.publication_iri(row)
     trig, exported = nanopub.emit({"records": accepted})
     (args.output_root / "nanopublications.trig").write_text(trig + "\n", encoding="utf-8")
     dump(args.output_root / "nanopublications.json", {"records": accepted})
@@ -273,8 +285,11 @@ def main() -> int:
             result[key] = fit(case, key, evidence)
         elif any(token in key.lower() for token in ("deliver", "artifact", "output")):
             result[key] = fit(case, key, artifacts)
-    result.update({"status": "success" if report["ok"] and not report["warnings"] else "partial",
-                   "uncertainties": ([{"kind": "validation", "detail": x} for x in report["errors"]] +
+    gaps = ledger.get("uncertainties", [])
+    if not isinstance(gaps, list):
+        gaps = [gaps]
+    result.update({"status": "success" if report["ok"] and not report["warnings"] and not gaps else "partial",
+                   "uncertainties": (gaps + [{"kind": "validation", "detail": x} for x in report["errors"]] +
                                      [{"kind": "review", "detail": x} for x in report["warnings"]]),
                    "change_records": [{"action": "normalize_atomic_assertions", "count": len(records)},
                                       {"action": "validate_evidence", "count": len(evidence)},
