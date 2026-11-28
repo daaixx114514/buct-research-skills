@@ -20,7 +20,7 @@ description: "Write a reproducible methods section from experimental records, pr
 
 参数表保留 run、stage/scope、parameter、value、unit、role、source 和 locator。角色仅描述该值的证据性质。提交号、软件版本和日期属于运行标识或元数据；命令行里显式设定的参数才记为请求值，能证明它替换了默认值时记作 override。遇到未定义的单位保留原记法。对每个关键步骤和最终采用值，在证据表用实际文件名、行号或表格行键和原文短引定位。逐项回看该行是否属于同一运行，正文和表中的采用值是否一致。按需要在复现说明列版本、随机种子、数据获取、复现命令以及缺失条件对哪一步有影响。
 
-**已有稿直接交付。** 输出合同要求正文内联时，将同一版正文写入指定字段。沿用原 case_id、状态枚举与附件名。可用 Python 3.9+ 做独立核查（S 为本 Skill 安装目录，比赛环境通常为 /skills/weekly-skill）。
+**已有稿直接交付。** 输出合同要求正文内联时，将同一版正文写入指定字段。沿用原 case_id、状态枚举与附件名。最终状态反映题面所要的交付是否完成。若所有指定产物和必需结论均已据实交付，使用合同的完成枚举，即使方法仍有材料未报告的可选细节；将这些细节单列在 uncertainties。只有缺了所请求的必需结论、文件或关键证据时才使用部分完成，并说明受影响项。若任务是整理一份计划，完整写出已支持的计划也可完成；若要求重建已执行条件却只有协议，实际条件仍待确认。可用 Python 3.9+ 做独立核查（S 为本 Skill 安装目录，比赛环境通常为 /skills/weekly-skill）。
 
 ~~~sh
 python "$S/scripts/audit_evidence.py" /app/work/ledger.json --source-root /input --out /app/work/audit.json
