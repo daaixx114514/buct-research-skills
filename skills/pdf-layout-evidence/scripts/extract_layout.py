@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -42,6 +43,26 @@ def fitz_pages(path, with_tables):
             raise ValueError("encrypted PDF needs a password")
         for idx, page in enumerate(doc, 1):
             data = page.get_text("dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
+            warnings = []
+            raster = page.get_image_info()
+            chars = sum(len(span.get("text", "").strip()) for block in data["blocks"]
+                        for line in block.get("lines", []) for span in line["spans"])
+            image_area = sum(abs(fitz.Rect(img["bbox"])) for img in raster)
+            ocr_applied = False
+            # Leave truly blank pages alone. A large raster with little digital text
+            # is a scan candidate; keep digital labels if local OCR cannot run.
+            if chars < 40 and image_area >= .35 * abs(page.rect):
+                try:
+                    lang = os.environ.get("PDF_OCR_LANG", "eng")
+                    textpage = page.get_textpage_ocr(language=lang, dpi=270, full=not chars)
+                    recognized = page.get_text("dict", textpage=textpage, flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
+                    if any(span.get("text", "").strip() for block in recognized["blocks"]
+                           for line in block.get("lines", []) for span in line["spans"]):
+                        data = recognized
+                        ocr_applied = True
+                        warnings.append("OCR text: verify scientific symbols against the physical page")
+                except (RuntimeError, ValueError, OSError) as error:
+                    warnings.append(f"OCR unavailable: {error}")
             blocks = []
             for item in data["blocks"]:
                 if item.get("type") != 0:
@@ -50,14 +71,15 @@ def fitz_pages(path, with_tables):
                          for line in item["lines"]]
                 text = "\n".join(line["text"] for line in lines)
                 if text.strip():
-                    blocks.append(as_block(item["bbox"], text, lines=lines))
+                    extra = {"text_origin": "ocr_or_native"} if ocr_applied and chars else (
+                        {"text_origin": "ocr"} if ocr_applied else {})
+                    blocks.append(as_block(item["bbox"], text, lines=lines, **extra))
             image_boxes = []
-            for image in page.get_image_info():
+            for image in raster:
                 b = image["bbox"]
                 if (b[2]-b[0])*(b[3]-b[1]) > 0.01*data["width"]*data["height"]:
                     image_boxes.append(box(b))
             tables = []
-            warnings = []
             if with_tables and hasattr(page, "find_tables") and len(blocks) > 1:
                 try:
                     for table in page.find_tables().tables:
@@ -149,7 +171,7 @@ def separate_columns(block, split):
         boxes = [line["bbox_pt"] for line in part]
         bounds = [min(b[0] for b in boxes), min(b[1] for b in boxes),
                   max(b[2] for b in boxes), max(b[3] for b in boxes)]
-        result = as_block(bounds, "\n".join(line["text"] for line in part))
+        result = as_block(bounds, "\n".join(line["text"] for line in part), **({"text_origin": block["text_origin"]} if "text_origin" in block else {}))
         result["kind"] = tag(result)
         output.append(result)
     return output
