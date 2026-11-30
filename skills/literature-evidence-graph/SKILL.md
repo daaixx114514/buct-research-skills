@@ -1,33 +1,29 @@
 ---
 name: literature-evidence-graph
-description: "Build and validate contract-complete directed literature graphs with evidence per entity/edge, conservative alias decisions and reproducible queries."
+description: "Build or query a directed scientific knowledge graph from supplied literature, preserve source-specific identities and evidence, and produce replayable results with conditions and precise source locators."
 ---
 
 # 文献知识图谱构建
 
-## 快速开始
+## 触发条件
 
-先用示例确认有向路径、证据链接和交换文件。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
+用户需要抽取文献实体和关系、整合多源图谱、处理同名实体或执行证据查询。核对原论文、版本、支撑材料、用户查询、输出协议和所需交换格式。根据真实问题选择最小节点类别、边语义和条件字段。
 
-先读 `/input/case.json`、`task.md` 和语料，以实际 `output_contract` 为准。立即写早期结果：
+## 关键决策
 
-```bash
-python scripts/contract_tools.py scaffold /input/case.json --input-root /input --out /app/output/result.json
-```
+1. **先建立来源账本。** 记录论文 ID、题名、作者、版本和实际文件。同篇稿件的多种格式关联到同一论文，并保存原件页、行、表格或 JATS 段落 ID。引用结构化段落时应以该文件内真实 ID 为准。
+2. **身份决策保留证据。** 通用概念共享规范 ID，保留每篇论文中的提及。相同标签可能指独立样本、处理组、模型或批次，核实前将实例按来源和运行区分。合并、分立或待决均写出依据。
+3. **明确每条边的范围。** 主体、关系、客体、肯否、实际条件和证据量齐备后再建边。区分实测、作者解释及跨边推导。不同条件的相反方向保留各自边与原句，同条件冲突写明共同范围和未决理由。
+4. **运行真实查询。** 用规范节点 ID、方向、条件及来源约束执行。回答包含命中边、证据、方向和适用条件。多跳关系标作从图推导。空结果写清本图的实际检索范围。相关规则见[图谱与证据判定](references/graph-decisions.md)。
 
-随后填充 `entities`（或 `nodes`）、`edges`、`aliases`、`queries`、`claims`、`evidence`、`coverage`。终检并导出可编辑图：
+## 交付
 
-```bash
-python scripts/audit_graph.py /app/output/result.json --graphml /app/output/graph.graphml --report /app/output/graph-audit.json
-python scripts/contract_tools.py verify /input/case.json /app/output/result.json --input-root /input --output-root /app/output --report /app/output/contract-validation.json
-```
+输出统一图谱和实际执行的查询报告。每项查询有计划、筛选条件、命中结果和证据。附来源、身份决策、冲突、不确定项、运行状态及修改。按约定交付图交换文件和可继续查询的数据。接口、字段、依赖与复跑见[输出与工具](references/output-contract.md)。
 
-## 建图规则
+~~~sh
+python scripts/audit_graph.py work/graph.json --queries work/queries.json --input-root inputs --query-report outputs/query-results.json --out-result outputs/result.json --graphml outputs/graph.graphml --report work/graph-audit.json
+~~~
 
-1. 从题目查询反推最小实体类型与有向关系，不先造庞大本体。每篇来源记录文件、题名、版本和 DOI（若有）；段落、图表和补充材料使用稳定定位。
-2. 实体保留原始提及、规范名、类型、别名和证据。只在正式标识或上下文明示全称/缩写时 merge；条件、版本、亚型、材料牌号或数据集划分改变就 keep_separate/do_not_merge。每个 alias 记录 decision 和 basis。
-3. 边保留 source、relation、target、direction、conditions、数值/单位、极性、确定性和最短支持摘录。否定关系不覆盖正向边；跨论文冲突保留各自条件。共现不能自动变成作用关系。
-4. 至少给三条可复现查询，写 question、result/answer、node/edge IDs 与约束。多跳路径只能作为查询解释，不升级为直接实验边。无命中时记录检查过的类型、方向和条件。
-5. 抽查跨论文合并、否定边、条件敏感边和每条查询路径。GraphML 是交换产物，`result.json` 才是评分合同。
+## 验收
 
-字段约束见 [references/output-contract.md](references/output-contract.md)。存在悬空边、无证据实体/边、别名无理由或查询引用未知边时不得标 complete。
+抽查每篇来源的节点、关系、方向、条件、来源与短引。对有段落 ID 的 JATS 回查精确段落，行内标签展开后保留实际原文语序。重新运行方向及条件查询，检查不能反向命中和实际零命中。读回图交换文件，验证节点、边和证据与结构化结果一致。运行结束再按真实产物和合同填写终态。

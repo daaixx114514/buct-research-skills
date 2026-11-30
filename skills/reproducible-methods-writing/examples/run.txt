@@ -1,3 +1,2 @@
-Configuration default: 8 threads.
-Run R2 effective setting: 4 threads.
-Run R2 used dataset version 1.2 for the validation pass.
+Defaults: threads=8
+R2 sampler resolved threads=4

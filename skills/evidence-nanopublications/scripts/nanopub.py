@@ -42,6 +42,13 @@ def digest(value):
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def publication_iri(record):
+    content = [require_text(record.get(key), key)
+               for key in ("subject", "predicate", "object", "statement")]
+    content.extend([record.get("conditions", {}), record["evidence"]])
+    return "urn:paper-evidence:np:" + digest(content)
+
+
 def emit(data):
     result = [PREFIXES]
     ids = set()
@@ -55,11 +62,10 @@ def emit(data):
         level = require_text(confidence.get("level"), "confidence.level")
         rationale = require_text(confidence.get("basis"), "confidence.basis")
         scope = record.get("conditions", {})
-        uid = digest([subject, relation, obj, statement, scope, evidence])
-        if uid in ids:
+        base = publication_iri(record)
+        if base in ids:
             raise ValueError(f"duplicate assertion and evidence: {statement}")
-        ids.add(uid)
-        base = f"urn:paper-evidence:np:{uid}"
+        ids.add(base)
         node = lambda suffix: iri(f"{base}:{suffix}")
         assertion, provenance, info, head, proposition = [node(s) for s in ("assertion", "provenance", "pubinfo", "head", "claim")]
         np = iri(base)
@@ -73,6 +79,9 @@ def emit(data):
         ]
         if scope:
             relations.append(f"ev:conditions {lit(json.dumps(scope, ensure_ascii=False, sort_keys=True))}")
+        structured = record.get("object_structured", record.get("object_quantity"))
+        if structured:
+            relations.append(f"ev:structuredObject {lit(json.dumps(structured, ensure_ascii=False, sort_keys=True))}^^rdf:JSON")
         result.extend([f"{head} {{ {np} a np:Nanopublication ; np:hasAssertion {assertion} ;"
                        f" np:hasProvenance {provenance} ; np:hasPublicationInfo {info} . }}",
                        f"{assertion} {{ " + " ;\n  ".join(relations) + " . }",
@@ -87,15 +96,21 @@ def emit(data):
                 iri("urn:paper-evidence:source:"+digest(source)))
             evnode = node(f"evidence-{n}")
             result.append(f"  {assertion} prov:wasDerivedFrom {evnode} .")
-            result.append(f"  {evnode} prov:wasDerivedFrom {src} ; ev:locator {lit(loc)} ; rdf:value {lit(quote)} .")
+            evidence_terms = [f"prov:wasDerivedFrom {src}", f"ev:locator {lit(loc)}", f"rdf:value {lit(quote)}"]
+            for key, predicate in (("support", "ev:evidenceSupport"), ("paragraph_id", "ev:paragraphId")):
+                if ev.get(key):
+                    evidence_terms.append(f"{predicate} {lit(ev[key])}")
+            result.append(f"  {evnode} " + " ; ".join(evidence_terms) + " .")
             metadata = [f"dct:title {lit(title)}"]
             for author in source.get("authors", []):
                 metadata.append(f"dct:creator {lit(author)}")
-            for key, predicate in (("year", "dct:date"), ("version", "dct:hasVersion"), ("doi", "dct:identifier")):
+            for key, predicate in (("year", "dct:date"), ("version", "dct:hasVersion"),
+                                   ("doi", "dct:identifier"), ("path", "ev:sourcePath")):
                 if source.get(key):
                     metadata.append(f"{predicate} {lit(source[key])}")
             result.append(f"  {src} " + " ; ".join(metadata) + " .")
-        result.extend(["}", f"{info} {{ {np} dct:identifier {lit(base)} ;"
+        record_link = f"ev:recordId {lit(record['id'])} ; " if record.get("id") else ""
+        result.extend(["}", f"{info} {{ {np} dct:identifier {lit(base)} ; {record_link}"
                        f" ev:confidenceLevel {lit(level)} ; ev:confidenceBasis {lit(rationale)} . }}", ""])
     return "\n".join(result), len(ids)
 

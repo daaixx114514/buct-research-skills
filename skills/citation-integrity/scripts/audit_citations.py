@@ -34,6 +34,14 @@ def creator(record):
     return norm(value)
 
 
+def conflicting_identity(left, right):
+    signals = (("doi", doi(left.get("doi", "")), doi(right.get("doi", ""))),
+               ("title", norm(left.get("title", "")), norm(right.get("title", ""))),
+               ("creator", creator(left), creator(right)),
+               ("year", str(left.get("year") or ""), str(right.get("year") or "")))
+    return [field for field, a, b in signals if a and b and a != b]
+
+
 def candidates(records):
     flags = []
     for record in records:
@@ -55,7 +63,9 @@ def candidates(records):
             if ids in seen:
                 continue
             if key[0] == "doi":
-                reason = "same normalized DOI"
+                differences = conflicting_identity(x, y)
+                reason = ("same DOI with metadata conflict: " + ", ".join(differences)
+                          if differences else "same normalized DOI")
             elif xd and yd and xd != yd:
                 reason = "similar metadata, distinct DOIs: confirm versions or collision"
             else:
@@ -65,8 +75,61 @@ def candidates(records):
     return {"record_count":len(records), "candidate_pairs":pairs, "review":flags}
 
 
-def brackets(text):
+
+CODE_FENCE = re.compile(r"^ {0,3}(?:`{3,}|~{3,})[^\n]*$", re.MULTILINE)
+INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")
+REFERENCE_LINK = re.compile(r"\[([^\]\n]+)\]\[([^\]\n]*)\]")
+REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[([^\]\n]+)\]:", re.MULTILINE)
+
+
+def code_ranges(text):
+    open_fence = None
+    start = 0
+    for match in CODE_FENCE.finditer(text):
+        marker = re.match(r"[`~]+", match[0].lstrip()).group()
+        if open_fence is None:
+            yield from ((part.start(), part.end()) for part in INLINE_CODE.finditer(text, start, match.start()))
+            start = match.start()
+            open_fence = marker
+        elif marker[0] == open_fence[0] and len(marker) >= len(open_fence) and not match[0].lstrip()[len(marker):].strip():
+            yield start, match.end()
+            start = match.end()
+            open_fence = None
+    if open_fence is not None:
+        yield start, len(text)
+    else:
+        yield from ((part.start(), part.end()) for part in INLINE_CODE.finditer(text, start))
+
+
+def citation_matches(text):
+    code = list(code_ranges(text))
+    labels = {match[1].strip().casefold() for match in REFERENCE_DEFINITION.finditer(text)
+              if not any(left <= match.start() < right for left, right in code)}
+    links = [match.span() for match in REFERENCE_LINK.finditer(text)
+             if (match[2] or match[1]).strip().casefold() in labels]
+    protected = iter(sorted(code + links))
+    span = next(protected, None)
     for match in MARK.finditer(text):
+        left, right = match.span()
+        while span and span[1] <= left:
+            span = next(protected, None)
+        if span and span[0] < right:
+            continue
+        delimiter = left
+        while delimiter and text[delimiter - 1] == "\\":
+            delimiter -= 1
+        if (left - delimiter) % 2 or (left and text[left - 1] == "!"):
+            continue
+        if text.startswith("(", right):
+            continue
+        line_start = text.rfind("\n", 0, left) + 1
+        if text.startswith(":", right) and not text[line_start:left].strip():
+            continue
+        yield match
+
+
+def brackets(text):
+    for match in citation_matches(text):
         indices = []
         for component in re.split(r"[,;]", match.group(1)):
             start, *end = map(int, re.split(r"\s*[-–—]\s*", component.strip()))

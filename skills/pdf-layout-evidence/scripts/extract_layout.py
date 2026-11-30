@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -37,11 +38,57 @@ def normalized_margin(text):
 
 def fitz_pages(path, with_tables):
     import fitz
+    ocr_error = getattr(getattr(fitz, "mupdf", None), "FzErrorBase", RuntimeError)
     with fitz.open(path) as doc:
         if doc.needs_pass:
             raise ValueError("encrypted PDF needs a password")
         for idx, page in enumerate(doc, 1):
             data = page.get_text("dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
+            warnings = []
+            raster = page.get_image_info()
+            native_spans = [span for block in data["blocks"]
+                            for line in block.get("lines", []) for span in line["spans"]]
+            chars = sum(len(span.get("text", "").strip()) for span in native_spans)
+            native_page = fitz.Rect(0, 0, data["width"], data["height"])
+            dominant_images = [fitz.Rect(img["bbox"]) & native_page for img in raster]
+            dominant_images = [rect for rect in dominant_images if abs(rect) >= .35 * abs(native_page)]
+            native_centres = [
+                (fitz.Rect(span["bbox"]).tl + fitz.Rect(span["bbox"]).br) / 2
+                for span in native_spans
+            ]
+            scan_regions = [
+                rect for rect in dominant_images
+                if sum(len(span.get("text", "").strip()) for span, centre in zip(native_spans, native_centres)
+                       if rect.contains(centre)) < 40
+            ]
+            ocr_applied = False
+            ocr_gaps = []
+            # Native headers outside a dominant scan do not transcribe the image.
+            if scan_regions:
+                try:
+                    lang = os.environ.get("PDF_OCR_LANG", "eng")
+                    textpage = page.get_textpage_ocr(language=lang, dpi=270, full=not chars)
+                    recognized = page.get_text("dict", textpage=textpage, flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
+                    ocr_spans = [
+                        fitz.Rect(span["bbox"]) for block in recognized["blocks"]
+                        for line in block.get("lines", []) for span in line["spans"]
+                        if span.get("text", "").strip() and span.get("font", "").casefold() == "glyphlessfont"
+                    ]
+                    ocr_centres = [(span.tl + span.br) / 2 for span in ocr_spans]
+                    if ocr_centres:
+                        data = recognized
+                        ocr_applied = True
+                        warnings.append("OCR text: verify scientific symbols against the physical page")
+                    ocr_gaps = [
+                        {"bbox_pt": box(rect), "detail": "No OCR text in candidate scan region"}
+                        for rect in scan_regions if not any(rect.contains(point) for point in ocr_centres)
+                    ]
+                    if ocr_gaps:
+                        warnings.append("Large image without recovered OCR text: inspect the original region")
+                except (RuntimeError, ValueError, OSError, ocr_error) as error:
+                    detail = f"OCR unavailable for {lang}: {error}"
+                    warnings.append(detail)
+                    ocr_gaps = [{"bbox_pt": box(rect), "detail": detail} for rect in scan_regions]
             blocks = []
             for item in data["blocks"]:
                 if item.get("type") != 0:
@@ -50,14 +97,18 @@ def fitz_pages(path, with_tables):
                          for line in item["lines"]]
                 text = "\n".join(line["text"] for line in lines)
                 if text.strip():
-                    blocks.append(as_block(item["bbox"], text, lines=lines))
+                    origins = {span.get("font", "").casefold() == "glyphlessfont"
+                               for line in item["lines"] for span in line["spans"] if span.get("text", "").strip()}
+                    extra = {}
+                    if ocr_applied and True in origins:
+                        extra["text_origin"] = "ocr_or_native" if False in origins else "ocr"
+                    blocks.append(as_block(item["bbox"], text, lines=lines, **extra))
             image_boxes = []
-            for image in page.get_image_info():
+            for image in raster:
                 b = image["bbox"]
                 if (b[2]-b[0])*(b[3]-b[1]) > 0.01*data["width"]*data["height"]:
                     image_boxes.append(box(b))
             tables = []
-            warnings = []
             if with_tables and hasattr(page, "find_tables") and len(blocks) > 1:
                 try:
                     for table in page.find_tables().tables:
@@ -67,7 +118,8 @@ def fitz_pages(path, with_tables):
                 except (RuntimeError, ValueError, TypeError) as error:
                     warnings.append(f"table detection: {error}")
             yield {"page": idx, "size_pt": [data["width"], data["height"]], "blocks": blocks,
-                   "tables": tables, "images_bbox_pt": image_boxes, "warnings": warnings}
+                   "tables": tables, "images_bbox_pt": image_boxes, "warnings": warnings,
+                   "ocr_gaps": ocr_gaps}
 
 
 def poppler_pages(path):
@@ -117,7 +169,7 @@ def gutter(core, width, height):
         # and its value will not switch a whole page into column mode.
         if max(centers)-min(centers) < .022*height:
             continue
-        if min(b["bbox_pt"][0]-a["bbox_pt"][2] for a,b in matches) < .028*width:
+        if min(b["bbox_pt"][0]-a["bbox_pt"][2] for a,b in matches) < max(8, .012*width):
             continue
         score = len(matches) - abs(ratio-.5) * 4
         options.append((score, x))
@@ -149,7 +201,7 @@ def separate_columns(block, split):
         boxes = [line["bbox_pt"] for line in part]
         bounds = [min(b[0] for b in boxes), min(b[1] for b in boxes),
                   max(b[2] for b in boxes), max(b[3] for b in boxes)]
-        result = as_block(bounds, "\n".join(line["text"] for line in part))
+        result = as_block(bounds, "\n".join(line["text"] for line in part), **({"text_origin": block["text_origin"]} if "text_origin" in block else {}))
         result["kind"] = tag(result)
         output.append(result)
     return output
@@ -176,7 +228,7 @@ def ordered(core, split):
     right = []
     output = []
     emitted_rows = set()
-    for block in ordered_core:
+    for index, block in enumerate(ordered_core):
         if id(block) in table_rows:
             row = table_rows[id(block)]
             row_key = tuple(id(item) for item in row)
@@ -186,11 +238,15 @@ def ordered(core, split):
                 emitted_rows.add(row_key)
             continue
         x0, y0, x1, _ = block["bbox_pt"]
-        # A short, left-aligned section heading can start a full-width region.
-        # Treat it as a break only after the pending right column has finished;
-        # same-baseline headings such as Methods/Results remain column-local.
-        heading_break = (block.get("kind") == "heading_candidate" and x0 < split and right
-                         and max(item["bbox_pt"][3] for item in right) <= y0 + 2)
+        # A narrow heading is column-local unless it immediately precedes
+        # spanning content that shares its left edge.
+        following = ordered_core[index + 1]["bbox_pt"] if index + 1 < len(ordered_core) else None
+        heading_break = (
+            block.get("kind") == "heading_candidate" and right and following
+            and abs(following[0] - x0) <= 18
+            and following[0] + 3 < split < following[2] - 3
+            and max(item["bbox_pt"][3] for item in right) <= y0 + 2
+        )
         if heading_break or x0+3 < split < x1-3:
             output.extend(left + right + [block])
             left, right = [], []

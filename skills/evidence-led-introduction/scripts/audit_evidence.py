@@ -5,6 +5,7 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unicodedata
 
@@ -13,10 +14,36 @@ def fold(value):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value)).strip()
 
 
+def page_number(locator):
+    match = re.match(r"^\s*(?:(?:physical\s+)?p(?:age)?\.?|物理(?:第)?|第)\s*(\d+)", str(locator), re.I)
+    return int(match[1]) if match else None
+
+
+def extract_text(path, locator):
+    if path.suffix.casefold() != ".pdf":
+        text = path.read_text(encoding="utf-8-sig")
+        span = re.match(r"^\s*(?:lines?\s+|第\s*)(\d+)(?:\s*[-–]\s*(\d+))?", str(locator), re.I)
+        if not span:
+            return text
+        first, last = int(span[1]), int(span[2] or span[1])
+        lines = text.splitlines()
+        if not 1 <= first <= last <= len(lines):
+            raise ValueError(f"source line range {first}-{last} is outside the file")
+        return "\n".join(lines[first - 1:last])
+    page = page_number(locator)
+    bounds = ["-f", str(page), "-l", str(page)] if page else []
+    result = subprocess.run(
+        ["pdftotext", "-layout", "-enc", "UTF-8", *bounds, str(path), "-"],
+        capture_output=True, check=True, timeout=20,
+    )
+    return result.stdout.decode("utf-8")
+
+
 def audit(data, root):
     errors = []
     warnings = []
     lookup = {}
+    checked = {}
     for ev in data.get("evidence", []):
         key = ev["id"]
         if key in lookup:
@@ -24,12 +51,44 @@ def audit(data, root):
         lookup[key] = ev
         if not ev.get("source") or not ev.get("locator") or not ev.get("excerpt"):
             errors.append(f"{key}: needs source, locator and excerpt")
-        if ev.get("text_path") and ev.get("excerpt"):
-            path = (root / ev["text_path"]).resolve()
+        source = ev.get("source")
+        raw = source if isinstance(source, str) and (root / source).is_file() else ev.get("text_path")
+        if raw and ev.get("excerpt"):
+            path = (root / raw).resolve()
             if not path.is_relative_to(root.resolve()) or not path.is_file():
                 errors.append(f"{key}: unreadable text_path")
-            elif fold(ev["excerpt"]) not in fold(path.read_text(encoding="utf-8-sig")):
-                errors.append(f"{key}: excerpt absent from indicated extracted source")
+            else:
+                # Cache the actual page/locator, including failures, during one audit.
+                location = ev["locator"]
+                if path.suffix.casefold() == ".pdf":
+                    lexical = page_number(location)
+                    explicit = ev.get("page", lexical)
+                    if explicit is not None and (type(explicit) is not int or explicit < 1):
+                        errors.append(f"{key}: physical page must be a positive integer")
+                        continue
+                    if lexical is not None and explicit != lexical:
+                        errors.append(f"{key}: physical page disagrees with locator")
+                        continue
+                    if explicit is not None:
+                        location = f"page {explicit}"
+                cache_key = path, location
+                if cache_key not in checked:
+                    try:
+                        checked[cache_key] = fold(extract_text(path, location))
+                    except UnicodeError:
+                        checked[cache_key] = ""
+                    except ValueError as error:
+                        checked[cache_key] = error
+                    except (OSError, subprocess.SubprocessError):
+                        checked[cache_key] = ""
+                text = checked[cache_key]
+                if isinstance(text, ValueError):
+                    errors.append(f"{key}: {text}")
+                    continue
+                if not text:
+                    warnings.append(f"{key}: source text unavailable; inspect the original and record a manual check")
+                elif fold(ev["excerpt"]) not in text:
+                    errors.append(f"{key}: excerpt absent from indicated extracted source")
     ids = set()
     for item in data.get("items", []):
         key = item["id"]

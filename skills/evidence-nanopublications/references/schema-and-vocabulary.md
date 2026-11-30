@@ -43,3 +43,18 @@ python scripts/nanopub_workbench.py finalize examples/case.json examples/atomic.
 - [Anthropic 的 PDF Skill](https://github.com/anthropics/skills/blob/main/skills/pdf/SKILL.md)
 - [K-Dense 的 Scientific Critical Thinking](https://github.com/K-Dense-AI/scientific-agent-skills/blob/main/skills/scientific-critical-thinking/SKILL.md)
 - [Superpowers 的 Verification Before Completion](https://github.com/obra/superpowers/blob/main/skills/verification-before-completion/SKILL.md)
+
+## 精确定位和完整记录
+
+短文本材料使用 `line N` 或 `lines N-M` 时，工具逐行核查短引。JATS/XML 原件可加 `paragraph_id`，或者使用 `paragraph result-1` 形式的定位，工具回到对应的实际 `p` 元素检查短引，包括斜体等内部标签里的文字。短引只在其他段落出现时，该记录会进入拒绝项。PDF、图、表的定位及科学语义需回看原件。
+
+20 条独立断言样例使用自建表格，保存在 `examples/twenty.tsv` 和 `examples/twenty.json`。每项记录携带自己的行号、数值与单位。
+
+```bash
+python scripts/nanopub_workbench.py finalize examples/case.json examples/twenty.json --input-root examples --output-root demo-twenty
+```
+
+示意结果的 `qa-report.json` 记 20 条通过并导出 20 条，TriG 为 80 个具名图。
+
+参考开源实现的四图分离及序列化、签名和发布分工。本 Skill 负责可核对的本地机器可读交付。 [nanopub-java](https://github.com/Nanopublication/nanopub-java/blob/8ac16e252dc21a15184c410e4d29c12170ebdf96/README.md)
+

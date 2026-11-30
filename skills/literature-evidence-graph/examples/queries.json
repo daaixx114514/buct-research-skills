@@ -1,0 +1,27 @@
+[
+  {
+    "id": "measured",
+    "question": "What probe measured A?",
+    "filters": {
+      "source": "a",
+      "relation": "measured_by"
+    }
+  },
+  {
+    "id": "calibrated",
+    "question": "Which standard calibrated B?",
+    "filters": {
+      "source": "b",
+      "relation": "calibrated_with"
+    }
+  },
+  {
+    "id": "reverse",
+    "question": "Was probe B measured by sample A?",
+    "filters": {
+      "source": "b",
+      "target": "a",
+      "relation": "measured_by"
+    }
+  }
+]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 
@@ -13,6 +14,51 @@ import extract_layout
 
 def loc(page: int, block: dict) -> dict:
     return {"page": page, "block_id": block["id"], "bbox_pt": block["bbox_pt"]}
+
+
+def logical_tables(pages):
+    """Join only positively identified continuations. Keep the original cells and page anchors."""
+    result, previous = [], {}
+    for page in pages:
+        captions = [b for b in page["blocks"] if b["kind"] == "caption" and
+                    re.match(r"(?:table|表)", b["text"].strip(), re.I)]
+        used = set()
+        for table in page["tables"]:
+            bounds = table["bbox_pt"]
+            matches = [b for b in captions if b["id"] not in used
+                       and b.get("nearby_geometry_candidate_pt") == bounds]
+            caption = min(matches, key=lambda b: min(abs(b["bbox_pt"][3]-bounds[1]),
+                                                    abs(b["bbox_pt"][1]-bounds[3]))) if matches else None
+            title = caption["text"].strip() if caption else ""
+            number = re.match(r"(?:table|表)\s*([A-Z]?\d+(?:[.-]\d+)*)", title, re.I)
+            key = number.group(1).lower() if number else None
+            if caption:
+                used.add(caption["id"])
+            frag = {"id": table["id"], "page": page["page"], "bbox_pt": bounds,
+                    "rows": table["rows"], "cell_boxes_pt": table["cell_boxes_pt"]}
+            if caption:
+                frag["caption_anchor"] = loc(page["page"], caption)
+            head = [str(x or "").strip().casefold() for x in table["header_names"]]
+            prior = previous.get(key)
+            continuation = re.search(r"\b(?:continued|cont['’]?d|cont\.?)(?=$|[\s)\]：:,.])|续", title, re.I)
+            if prior and continuation and prior["fragments"][-1]["page"] == page["page"] - 1 and head == [
+                    str(x or "").strip().casefold() for x in prior["header_names"]]:
+                rows = list(table["rows"])
+                if rows and [str(x or "").strip().casefold() for x in rows[0]] == head:
+                    rows = rows[1:]
+                prior["rows"].extend(rows)
+                prior["fragments"].append(frag)
+            else:
+                record = dict(frag, caption=title, header_names=table["header_names"],
+                              rows=list(table["rows"]), fragments=[frag])
+                result.append(record)
+                if key:
+                    previous[key] = record
+        for cap in captions:
+            if cap["id"] not in used:
+                result.append({"id": "caption-" + cap["id"], "caption": cap["text"].strip(),
+                               "anchor": loc(page["page"], cap), "status": "table_region_unresolved"})
+    return result
 
 
 def main() -> int:
@@ -50,36 +96,35 @@ def main() -> int:
     text_blocks = []
     sections = []
     figures = []
-    tables = []
+    tables = logical_tables(pages)
     formulas = []
     evidence = []
     warnings = []
+    scan_gaps = []
     for page in pages:
         warnings.extend(f"page {page['page']}: {w}" for w in page["warnings"])
+        scan_gaps.extend(
+            {"kind": "scan_region_unresolved", "page": page["page"], **gap}
+            for gap in page.get("ocr_gaps", [])
+        )
         for block in page["blocks"]:
             anchor = loc(page["page"], block)
             if block["kind"] != "margin_candidate":
                 text_blocks.append({"block_id": block["id"], "text": block["text"],
-                                    "kind": block["kind"], **anchor})
+                                    "kind": block["kind"], **({"text_origin": block["text_origin"]} if "text_origin" in block else {}), **anchor})
             if block["kind"] == "heading_candidate":
                 sections.append({"section_id": f"sec-{len(sections)+1:03d}",
                                  "title": block["text"].strip(), "order": len(sections)+1,
                                  "anchor": anchor})
-            if block["kind"] == "caption":
-                target = tables if block["text"].lstrip().lower().startswith(("table", "表")) else figures
-                target.append({"id": f"{'tab' if target is tables else 'fig'}-{len(target)+1:03d}",
-                               "caption": block["text"].strip(), "anchor": anchor,
-                               "geometry_candidate_pt": block.get("nearby_geometry_candidate_pt")})
+            if block["kind"] == "caption" and not re.match(r"(?:table|表)", block["text"].strip(), re.I):
+                figures.append({"id": f"fig-{len(figures)+1:03d}", "caption": block["text"].strip(),
+                                "anchor": anchor, "geometry_candidate_pt": block.get("nearby_geometry_candidate_pt")})
             if block["kind"] == "equation_candidate":
                 formulas.append({"id": f"eq-{len(formulas)+1:03d}", "text": block["text"],
                                  "anchor": anchor, "status": "candidate_requires_visual_check"})
             if block["kind"] != "margin_candidate":
                 evidence.append({"evidence_id": block["id"], "source": args.pdf.name,
                                  "locator": anchor, "quote": block["text"]})
-        for table in page["tables"]:
-            tables.append({"id": table["id"], "page": page["page"],
-                           "bbox_pt": table["bbox_pt"], "header_names": table["header_names"],
-                           "rows": table["rows"], "cell_boxes_pt": table["cell_boxes_pt"]})
         for index, bounds in enumerate(page["images_bbox_pt"], 1):
             figures.append({"id": f"p{page['page']:04d}-img{index:02d}", "page": page["page"],
                             "bbox_pt": bounds, "status": "image_region_requires_caption_link"})
@@ -98,9 +143,13 @@ def main() -> int:
     review = ([{"kind": "formula_review", "detail": item["id"]} for item in formulas]
               + [{"kind": "figure_review", "detail": item["id"]} for item in figures
                  if item.get("status", "").endswith("caption_link")])
-    result["status"] = "partial" if warnings or review else "complete"
-    result["uncertainties"] = ([{"kind": "extraction_warning", "detail": w} for w in warnings] + review
-                               or [{"kind": "visual_review", "detail": "Reading order and extracted symbols were checked."}])
+    review.extend(
+        {"kind": "table_review", "detail": table["caption"], **table["anchor"]}
+        for table in tables if table.get("status") == "table_region_unresolved"
+    )
+    result["status"] = "partial" if warnings or review or scan_gaps else "complete"
+    result["uncertainties"] = ([{"kind": "extraction_warning", "detail": w} for w in warnings] + scan_gaps + review
+                               or [{"kind": "visual_review", "detail": "Automatic extraction completed; spatial anchors are available for visual review."}])
     result["change_records"] = [{"action": "extract", "source": args.pdf.name,
                                  "backend": backend, "pages": len(pages)},
                                 {"action": "structure", "sections": len(sections),

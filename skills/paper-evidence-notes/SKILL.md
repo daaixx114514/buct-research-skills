@@ -1,40 +1,36 @@
 ---
 name: paper-evidence-notes
-description: "Build contract-complete, section-aligned paper cards and searchable notes with fine-grained evidence anchors, conditions and conflict handling."
+description: "Turn original research papers and supplementary material into section-aligned, searchable notes with precise source anchors. Use for evidence-grounded paper questions, structured literature cards, section summaries, and comparable research notes."
 ---
 
 # 文献总结与结构化笔记
 
-## 快速开始
+## 触发条件
 
-先用示例看一条结论如何回到原文。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
+需要按论文原有结构读解、做论文卡片、提取知识点或回答依赖原文的问题时使用。确认阅读对象、是否有补充材料、用户问题及输出形式。实际打开正文或 PDF，核对标题、版本、物理页和文档范围。长文先定位与问题直接相关的段、表或附件，再按原文导航补足上下文。
 
-先读 `/input/case.json`、`task.md` 和材料，以实际 `output_contract` 为准。立即创建可持续更新的结果：
+## 关键决策
 
-```bash
-python scripts/notes_workbench.py scaffold /input/case.json --input-root /input --out /app/output/result.json
-```
+1. **保留真实章节。** 沿原题名、层级与顺序建目录，每节用一到几条可检索笔记记录该节在论证中完成的工作。摘要性论文、有交叉引用的定理证明和综述沿用各自原结构。跨章节的结论保留独立的源锚点。
+2. **按证据回答问题。** 先给简短、直接的答案，再补研究对象、指标、单位、时间、条件、比较组、重复和统计口径。对照 Results、图表和补充材料，以实际证据限定适用范围。从摘要摘到的宽泛结论有必要时回查方法和对应结果页。
+3. **分清证据类别。** 标明作者实测、作者解释、由文献数值重算、研究计划及未完成。重算给出输入、公式、单位及约简方法。相对百分数与百分点分别处理。未报告的值保持空，未检出保留适用阈值，存在矛盾时分别记录两个位置与能否在当前材料内解释。
+4. **写出最小回查点。** 数字层证据用原 PDF 的物理页与逐字短引，印刷页可另存。图表给编号、行列、面板及对应条件。纯文本可给 1 起算的原始行范围。补充材料使用独立文件路径。扫描页或跨栏定位先回看原页，标明转录方式。
+5. 需设计可比较条目、判断冲突或处理长文时打开[字段与阅读规则](references/reading-decisions.md)，需写证据账本或复跑最小例时打开[证据账本与核验](references/evidence.md)。
 
-直接在 `/app/output/result.json` 中填写 paper card、summary、sections、knowledge_points、anchors、findings 和 coverage；随后执行：
+## 交付
 
-```bash
-python scripts/notes_workbench.py finalize /input/case.json /app/output/result.json --input-root /input --output-root /app/output
-```
+按用户顺序先保存已回答问题和待核项，再交付可检索笔记及指定机器可读结果。笔记保留原节名、简明内容及证据 ID。结构化结果保留原始输入标识及约定字段。写入顶层运行状态、sources、change_records 和 uncertainties。运行状态遵循交付枚举，未指定时按实际用 complete、partial 或 blocked。证据项里的 supported、inference 与 not_reported 只描述单项。sources 指向实际读过的原件，change_records 写本次实际完成的步骤。索引按实际文献轴组织，保留术语别名、指标和条件供后续查询。交付工件格式由任务决定。
 
-命令输出结构化结果、可浏览 `notes.md`、证据审计和合同审计。
+~~~sh
+python scripts/audit_evidence.py work/notes-evidence.json --source-root inputs --out work/evidence-audit.json
+~~~
 
-## 阅读与记录规则
+## 验收
 
-1. 恢复论文真实骨架和任务问题。摘要用于导航；方法参数、定量结果与限制回到正文、图表和补充材料核对。综述或理论论文沿作者真实论证结构记录。
-2. Paper card 明确标题、作者、年份、研究问题、数据、方法、条件、主发现、限制和结论。确实未报告才写 `not_reported`，不能以空串逃过检查。
-3. 每个实质知识点链接细粒度 anchor：来源、页/节/图表/行列定位和最短支持摘录。数值同时记录指标、值、单位、样本/条件、误差类型和基线。计算值写公式与输入并标 inference。
-4. 保持 supported、inference、conflict、missing、not_reported 的区别。冲突项需两条独立定位证据及影响说明；作者解释与实测结果不可混成同一层。
-5. 节顺序唯一且 1-based，关键点可检索；回答用户问题时给直接结论并链接最贴近的 anchor，而非只给全篇摘要。
+按每项问题和原文目录检查覆盖。人工打开关键锚点，逐项核对身份、分组、方向、值、单位、门槛、生效条件和是否实际报告。核实每条冲突有可分别打开的原始位置，每条派生值可重算。字面量核验通过后仍需判断该证据是否支持所写结论。
 
-合同字段见 [references/output-contract.md](references/output-contract.md)。若结果继续编辑，终检：
+~~~sh
+python scripts/case_gate.py inputs/case.json --result outputs/result.json --artifact notes.md --delivery
+~~~
 
-```bash
-python scripts/contract_tools.py verify /input/case.json /app/output/result.json --input-root /input --output-root /app/output --report /app/output/contract-validation.json
-```
-
-只有问题覆盖、关键章节和数值均有可回查证据时才标 complete；其余具体缺口进入 `uncertainties`。
+合同附件用实际文件名。扫描证据、超长论文及缺失的补充文件写清已经完成及受影响的部分。

@@ -16,8 +16,19 @@ UNITS = re.compile(r"(?<=[\d%])\s*((?:mM|μM|µM|nM|mol|mmol|μmol|µmol|nmol|"
                    r"mg|μg|µg|kg|g|ppm|ppb|mL|μL|µL|L|nm|μm|µm|mm|cm|m|ms|s|min|h|"
                    r"°C|K|Pa|kPa|MPa|bar|mV|V|Hz|kHz|rpm|%)(?=$|[^\w]|[\u3400-\u9fff])"
                    r"(?:\s*(?:/|[·⋅])\s*[A-Za-zμµ]+(?:[-−]?\d+)?)?)")
-REF = re.compile(r"(?:fig(?:ure)?s?\.?|tables?|equations?|eq\.?|scheme|图|表|式)\s*"
-                 r"([A-Z]?\d+(?:[.\-]\d+)*[a-z]?)", re.I)
+TYPED_REF = re.compile(
+    r"(?:\b(fig(?:ure)?s?\.?|tables?|equations?|eq\.?|scheme)\s*|([图表式])\s*)"
+    r"([A-Z]?\d+(?:[.\-]\d+)*[a-z]?)", re.I
+)
+NAMED_GROUP = r"(?:film|group|sample|sensor|channel|arm|batch|reactor)\s+[A-Z0-9][A-Z0-9_\-]*"
+MEASUREMENT = (r"(?P<value>[+\-]?(?:\d+(?:\.\d+)?|\.\d+))\s*"
+               r"(?P<unit>mV|V|kPa|Pa|bar|mM|nM|μM|mg|μg|g|%|nm|μm|cm|°C|K|mL|L|ms|min|s|h)(?![\w.])")
+VALUE_FIRST = re.compile(rf"{MEASUREMENT}\s+(?:for|in)\s+(?:the\s+)?(?P<entity>{NAMED_GROUP})\b", re.I)
+ENTITY_FIRST = re.compile(
+    rf"\b(?P<entity>{NAMED_GROUP})\s*(?:=|:|(?:was|were|had|yielded|reached)\s+)\s*{MEASUREMENT}",
+    re.I,
+)
+TEX_COMMAND = re.compile(r"\\(?:[A-Za-z@]+\*?|[^\w\s])")
 NEGATION = re.compile(r"\b(?:no|not|neither|never|without|fail(?:ed|s|ing)?\s+to|unlikely)\b|"
                       r"(?:未|无|不|没有|不能|无法)", re.I)
 WEAK = re.compile(r"\b(?:may|might|could|suggest(?:s|ed)?|indicat(?:e|es|ed)|appears?|"
@@ -61,6 +72,28 @@ def relation_signatures(pattern, text):
             for match in pattern.finditer(text)]
 
 
+def cross_references(text):
+    keys = []
+    for en, zh, number in TYPED_REF.findall(normalize(text)):
+        label = (en or zh).casefold().rstrip(".")
+        if label.startswith("fig") or label == "图":
+            label = "figure"
+        elif label.startswith("table") or label == "表":
+            label = "table"
+        elif label.startswith("eq") or label == "式":
+            label = "equation"
+        keys.append((label, number.casefold()))
+    return Counter(keys)
+
+
+def measurement_links(text):
+    return {
+        (match["entity"].casefold(), match["value"], match["unit"])
+        for pattern in (VALUE_FIRST, ENTITY_FIRST)
+        for match in pattern.finditer(normalize(text))
+    }
+
+
 def audit(manifest):
     source = manifest["source"]
     targets = manifest["target"]
@@ -85,11 +118,19 @@ def audit(manifest):
         original, revised = item["text"], mapped[segment]["text"]
         comparable += 1
         for label, pattern in (("number", NUMBER), ("citation", CITE), ("unit", UNITS),
-                               ("formula", MATH), ("figure_table_equation", REF)):
+                               ("formula", MATH), ("tex_command", TEX_COMMAND)):
             a, b = counts(pattern, original), counts(pattern, revised)
             if a != b:
                 issues.append({"kind": label, "id": segment, "source_only": dict(a-b),
                                "target_only": dict(b-a)})
+        if cross_references(original) != cross_references(revised):
+            issues.append({"kind": "figure_table_equation", "id": segment})
+        links_before, links_after = measurement_links(original), measurement_links(revised)
+        entities_before = {entity for entity, _, _ in links_before}
+        entities_after = {entity for entity, _, _ in links_after}
+        if len(entities_before) >= 2 and entities_before == entities_after and links_before != links_after:
+            issues.append({"kind": "entity_value", "id": segment,
+                           "source": sorted(links_before), "target": sorted(links_after)})
         source_negated = relation_signatures(NEGATED_SUBJECT, original)
         target_negated = relation_signatures(NEGATED_SUBJECT, revised)
         if (bool(NEGATION.search(original)) != bool(NEGATION.search(revised)) or

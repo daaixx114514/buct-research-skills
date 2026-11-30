@@ -16,8 +16,34 @@ UNITS = re.compile(r"(?<=[\d%])\s*((?:mM|μM|µM|nM|mol|mmol|μmol|µmol|nmol|"
                    r"mg|μg|µg|kg|g|ppm|ppb|mL|μL|µL|L|nm|μm|µm|mm|cm|m|ms|s|min|h|"
                    r"°C|K|Pa|kPa|MPa|bar|mV|V|Hz|kHz|rpm|%)(?=$|[^\w]|[\u3400-\u9fff])"
                    r"(?:\s*(?:/|[·⋅])\s*[A-Za-zμµ]+(?:[-−]?\d+)?)?)")
-REF = re.compile(r"(?:fig(?:ure)?s?\.?|tables?|equations?|eq\.?|scheme|图|表|式)\s*"
-                 r"([A-Z]?\d+(?:[.\-]\d+)*[a-z]?)", re.I)
+REF = re.compile(r"(?<![a-z])(?P<kind>fig(?:ure)?s?\.?|tables?|equations?|eq\.?|schemes?|图式|图|表|式)"
+                 r"\s*[（(]?\s*(?P<number>[A-Z]?\d+(?:[.\-]\d+)*[a-z]?)", re.I)
+REF_KINDS = {"图": "figure", "表": "table", "式": "equation", "图式": "scheme",
+             "fig": "figure", "figure": "figure", "table": "table",
+             "eq": "equation", "equation": "equation", "scheme": "scheme"}
+
+
+QUANTITY = re.compile(rf"(?P<value>{NUMBER.pattern}){UNITS.pattern}")
+LABEL = r"[A-Z][A-Z0-9_-]{0,11}"
+PAIR = re.compile(rf"(?<![A-Za-z0-9_])({LABEL})\s*(?:\band\b|和|与|及|、)\s*({LABEL})(?![A-Za-z0-9_])")
+TABLE_LABEL = re.compile(rf"^\s*\|\s*({LABEL})\s*\|(.+)\|\s*$", re.MULTILINE)
+
+
+def quantities(text):
+    return [(match["value"], re.sub(r"\s+", "", match[2])) for match in QUANTITY.finditer(normalize(text))]
+
+
+def entity_quantities(text):
+    normalized = normalize(text)
+    table = [(row[1], tuple(quantities(row[2]))) for row in TABLE_LABEL.finditer(normalized)
+             if quantities(row[2])]
+    ordered = []
+    pair = PAIR.search(normalized)
+    if pair and re.search(r"\brespectively\b|分别", normalized, re.I):
+        values = quantities(normalized[pair.end():])
+        if len(values) == 2:
+            ordered = [(label, (value,)) for label, value in zip(pair.groups(), values)]
+    return set(table + ordered)
 
 
 def normalize(text):
@@ -29,12 +55,39 @@ def counts(pattern, text):
                    for match in pattern.findall(normalize(text)))
 
 
-def spans(term, text):
+def typed_references(text):
+    """Pair the element kind with its number; matching numbers alone are ambiguous."""
+    result = Counter()
+    for match in REF.finditer(normalize(text)):
+        alias = match["kind"].casefold().rstrip(".").removesuffix("s")
+        canonical = REF_KINDS[alias]
+        result[f'{canonical}:{match["number"].casefold()}'] += 1
+    return result
+
+
+def term_hits(term, text):
     t = normalize(term).casefold()
     pattern = re.escape(t)
     if re.fullmatch(r"[a-z0-9][a-z0-9 \-]*", t):
         pattern = rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])"
-    return len(re.findall(pattern, normalize(text).casefold()))
+    return [match.span() for match in re.finditer(pattern, normalize(text).casefold())]
+
+
+def spans(term, text):
+    return len(term_hits(term, text))
+
+
+def applicable_terms(glossary, original):
+    hits = [(index, left, right) for index, term in enumerate(glossary)
+            if term["source"].strip() and term["target"].strip()
+            for left, right in term_hits(term["source"], original)]
+    selected = set()
+    for index, left, right in hits:
+        covered = any(other_left <= left and right <= other_right and other_right - other_left > right - left
+                      for _, other_left, other_right in hits)
+        if not covered and index not in selected:
+            selected.add(index)
+            yield glossary[index]
 
 
 def audit(manifest):
@@ -61,18 +114,30 @@ def audit(manifest):
         original, revised = item["text"], mapped[segment]["text"]
         comparable += 1
         for label, pattern in (("number", NUMBER), ("citation", CITE), ("unit", UNITS),
-                               ("formula", MATH), ("figure_table_equation", REF)):
+                               ("formula", MATH)):
             a, b = counts(pattern, original), counts(pattern, revised)
             if a != b:
                 issues.append({"kind": label, "id": segment, "source_only": dict(a-b),
                                "target_only": dict(b-a)})
-        for term in glossary:
+        source_quantities, target_quantities = Counter(quantities(original)), Counter(quantities(revised))
+        if source_quantities != target_quantities:
+            issues.append({"kind": "quantity_unit_pair", "id": segment,
+                           "source_only": list((source_quantities - target_quantities).elements()),
+                           "target_only": list((target_quantities - source_quantities).elements())})
+        source_links, target_links = entity_quantities(original), entity_quantities(revised)
+        labels_before = {label for label, _ in source_links}
+        labels_after = {label for label, _ in target_links}
+        if labels_before and labels_before == labels_after and source_links != target_links:
+            issues.append({"kind": "entity_quantity_pair", "id": segment,
+                           "source_only": sorted(source_links - target_links),
+                           "target_only": sorted(target_links - source_links)})
+        source_refs, target_refs = typed_references(original), typed_references(revised)
+        if source_refs != target_refs:
+            issues.append({"kind": "figure_table_equation", "id": segment,
+                           "source_only": dict(source_refs - target_refs),
+                           "target_only": dict(target_refs - source_refs)})
+        for term in applicable_terms(glossary, original):
             src, tgt = term["source"], term["target"]
-            if not src.strip() or not tgt.strip():
-                continue
-            src_count = spans(src, original)
-            if not src_count:
-                continue
             expected = spans(tgt, revised)
             if expected == 0:
                 issues.append({"kind": "glossary_missing", "id": segment,

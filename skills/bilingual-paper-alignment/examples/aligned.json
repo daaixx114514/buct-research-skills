@@ -1,0 +1,5 @@
+{
+  "source": [{"id":"S01","text":"Film X showed -2.6 mV (Table 3) [4]."}],
+  "target": [{"id":"S01","text":"薄膜 X 显示 -2.6 mV（表 3）[4]。"}],
+  "glossary": [{"source":"Film","target":"薄膜","disallowed":["涂层"]}]
+}

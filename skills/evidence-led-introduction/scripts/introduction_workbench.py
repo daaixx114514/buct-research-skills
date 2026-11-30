@@ -116,9 +116,9 @@ def audit(data: dict, root: Path) -> dict:
     claim_by_id = {str(x.get("id")): x for x in claims if x.get("id")}
     ledger = {"evidence": [{"id": x.get("id"), "source": x.get("source"),
                              "locator": x.get("locator"), "excerpt": x.get("excerpt"),
-                             "text_path": x.get("text_path") or
-                                          (x.get("source") if isinstance(x.get("source"), str)
-                                           and (root / x["source"]).is_file() else None)} for x in evidence],
+                             **({"page": x["page"]} if x.get("page") is not None else {}),
+                             "text_path": (x.get("source") if isinstance(x.get("source"), str)
+                                           and (root / x["source"]).is_file() else x.get("text_path"))} for x in evidence],
               "items": [{"id": x.get("id"), "statement": x.get("statement", ""),
                           "status": x.get("status", "supported"),
                           "evidence_ids": x.get("evidence_ids", []),
@@ -127,6 +127,8 @@ def audit(data: dict, root: Path) -> dict:
     base = audit_evidence.audit(ledger, root)
     errors.extend(base["errors"])
     claim_ids = set(claim_by_id)
+    matrix = data.get("comparison_matrix", [])
+    rows_by_id = {str(row["id"]): row for row in matrix if row.get("id")}
     represented = {str(x.get("section")) for x in claims if x.get("statement")}
     for section in SECTIONS:
         if section not in represented:
@@ -147,15 +149,30 @@ def audit(data: dict, root: Path) -> dict:
                    if claim_by_id.get(str(x), {}).get("section") != "related_work"]
             if bad:
                 errors.append(f"{claim.get('id', '?')}: gap dependencies must be related-work claims: {bad}")
+        if section == "related_work" and claim.get("comparison_mode") == "quantitative":
+            compared = list(dict.fromkeys(str(key) for key in claim.get("comparison_rows", [])))
+            dimensions = ("metric", "unit", "conditions", "baseline")
+            contexts = [tuple(audit_evidence.fold(str(rows_by_id[key].get(field) or "")).casefold()
+                              for field in dimensions) for key in compared if key in rows_by_id]
+            if len(contexts) < 2 or len(contexts) != len(compared) or not all(all(ctx) for ctx in contexts):
+                errors.append(f"{claim.get('id', '?')}: quantitative comparison needs two complete comparable rows")
+            elif len(set(contexts)) > 1:
+                errors.append(f"{claim.get('id', '?')}: quantitative ranking joins unlike measurements")
         if section == "contributions":
-            if claim.get("work_status") not in {"completed", "planned"}:
-                errors.append(f"{claim.get('id', '?')}: contribution needs completed/planned work_status")
+            if claim.get("work_status") not in {"completed", "ongoing", "planned"}:
+                errors.append(f"{claim.get('id', '?')}: contribution needs completed/ongoing/planned work_status")
             if not claim.get("evidence_ids"):
                 errors.append(f"{claim.get('id', '?')}: contribution needs manuscript evidence")
             elif not any(evidence_by_id.get(str(x), {}).get("source_kind") in {"manuscript", "author_material"}
                          for x in claim.get("evidence_ids", [])):
                 errors.append(f"{claim.get('id', '?')}: contribution evidence must be marked manuscript/author_material")
-    for row in data.get("comparison_matrix", []):
+            author_evidence = [evidence_by_id.get(str(key), {}) for key in claim.get("evidence_ids", [])]
+            declared_statuses = [ev.get("work_status") for ev in author_evidence
+                                 if ev.get("source_kind") in {"manuscript", "author_material"}]
+            if (claim.get("work_status") == "completed" and declared_statuses
+                    and all(status in {"planned", "ongoing"} for status in declared_statuses)):
+                errors.append(f"{claim.get('id', '?')}: completed contribution has only planned/ongoing evidence")
+    for row in matrix:
         if not row.get("id") or not row.get("route") or not row.get("object") or not row.get("evidence_ids"):
             errors.append("each comparison row needs id, route, object and evidence_ids")
         if not row.get("conditions"):
@@ -173,11 +190,26 @@ def audit(data: dict, root: Path) -> dict:
                 errors.append(f"{claim.get('id', '?')}: gap dependencies absent from comparison matrix: {missing}")
     source_ids = {str(x.get("source")) for x in evidence if x.get("source")}
     used_sources = {str(x) for claim in claims for x in claim.get("source_ids", [])}
-    unused = sorted(source_ids - used_sources)
+    used_sources.update(str(evidence_by_id[str(key)]["source"])
+                        for claim in claims for key in claim.get("evidence_ids", [])
+                        if evidence_by_id.get(str(key), {}).get("source"))
+    excluded_sources = set()
+    for decision in data.get("source_decisions", []):
+        source = decision.get("source")
+        if decision.get("status") != "excluded":
+            continue
+        if not source or not str(decision.get("reason", "")).strip():
+            errors.append("each excluded source needs a source and reason")
+        elif source in used_sources:
+            errors.append(f"{source}: source is both cited and excluded")
+        else:
+            excluded_sources.add(source)
+    unused = sorted(source_ids - used_sources - excluded_sources)
     if unused:
         warnings.append(f"sources not represented by claims: {', '.join(unused)}")
     return {"ok": not errors, "errors": list(dict.fromkeys(errors)),
-            "warnings": list(dict.fromkeys(warnings)), "ledger": base,
+            "warnings": list(dict.fromkeys(warnings + [w for w in base["review"] if isinstance(w, str)])),
+            "ledger": base,
             "counts": {"claims": len(claims), "evidence": len(evidence),
                        "comparison_rows": len(data.get("comparison_matrix", []))}}
 
@@ -188,6 +220,9 @@ def render(data: dict) -> str:
     lines = [f"# {data.get('title', 'Introduction and related work')}", ""]
     for key in SECTIONS:
         lines += [f"## {titles[key]}", "", str(data.get(key, "")).strip(), ""]
+    bibliography = data.get("bibliography")
+    if isinstance(bibliography, str) and bibliography.strip():
+        lines += ["## References", "", bibliography.strip(), ""]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -228,12 +263,13 @@ def main() -> int:
     result = scaffold(case, args.input_root)
     dump(args.output_root / "result.json", result)
     data = load(args.draft)
-    report = audit(data, args.input_root)
     manuscript = render(data)
     (args.output_root / "introduction.md").write_text(manuscript, encoding="utf-8")
+    report = audit(data, args.input_root)
     (args.output_root / "comparison-matrix.tsv").write_text(comparison_tsv(data.get("comparison_matrix", [])), encoding="utf-8")
     dump(args.output_root / "claim-evidence-map.json", {"claims": data.get("claims", []),
-                                                         "evidence": data.get("evidence", [])})
+                                                         "evidence": data.get("evidence", []),
+                                                         "source_decisions": data.get("source_decisions", [])})
     dump(args.output_root / "intro-audit.json", report)
     evidence_map = []
     evidence_by_id = {x.get("id"): x for x in data.get("evidence", [])}
@@ -247,10 +283,13 @@ def main() -> int:
                    "preserved_facts": fit(case, "preserved_facts", [{"id": x.get("id"), "source": x.get("source"),
                                                                       "locator": x.get("locator"), "excerpt": x.get("excerpt")}
                                                                      for x in data.get("evidence", [])]),
-                   "uncertainties": ([{"kind": "validation", "detail": x} for x in report["errors"]] +
+                   "uncertainties": (list(data.get("uncertainties", [])) +
+                                     [{"kind": "validation", "detail": x} for x in report["errors"]] +
                                      [{"kind": "review", "detail": x} for x in report["warnings"]]),
                    "change_records": [{"action": "compose", "artifact": "introduction.md"},
                                       {"action": "validate_gap_contribution", **report["counts"]}]})
+    if "source_decisions" in fields(case):
+        result["source_decisions"] = fit(case, "source_decisions", data.get("source_decisions", []))
     type_issues = contract_errors(case, result)
     if type_issues:
         report["errors"].extend(type_issues)

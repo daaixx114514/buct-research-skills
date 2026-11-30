@@ -1,34 +1,36 @@
 ---
 name: academic-edit-audit
-description: "Polish academic prose into a complete editable manuscript with sentence-level change reasons and guards for facts, hedging, negation, directions, numbers, units and citations."
+description: Edit a supplied scholarly manuscript or selected passages for language, academic style, terminology or bilingual consistency. Deliver the complete edited manuscript and a located record of sentence revisions, preserving the author's data, comparisons, references and claim strength.
 ---
 
-# 学术语言润色
+# 学术语言润色与校对
 
-## 快速开始
+## 触发条件
 
-先运行示例确认逐句修订和关键事实保留。 见[最小可运行示例](references/output-contract.md#最小可运行示例)。
+用户提供学术稿件并要求语法校对、期刊语体改写、术语统一、摘要压缩或中英稿一致性检查时使用。先确定原件、语言、受众及允许修改的范围。纯内容问答、文献核验或新写段落按相应需求处理。未给期刊体例时沿用现有体例，只纠正清楚的错误与明显歧义。
 
-在赛题环境读 `/input/case.json`、题面和指定稿件。先落盘，再按示例结构填写原句、改句和定位。用完整原文维护段落顺序，格式敏感时优先保留原稿样式与可编辑对象。
+## 关键决策
+
+1. **先锁定编辑范围和事实。** 列出指定章节、题注、附录和表格中的可编辑位置。给每条易失真的论断标记对象、对照、条件、指标、值及单位、方向和推论强度。保留原稿不确定性和引用。术语表以作者给出的定义为首选，随后看正文已明确定义的用法。候选术语指向不同概念或双语读数冲突时，保留各版本并记录可定位的问题。
+2. **先修正错误，再按需提高可读性。** 校对时修语法、搭配和指代。学术改写可调整句序、主题和衔接，保留对象、范围和因果关系。用户要求压缩时，优先合并重复陈述，保留条件、比较基准及影响结果解释的约束。中英双语有对应稿时按论断对齐，比对主语、数值、统计和否定，再考虑用词。
+3. **长稿按稳定位置逐段处理。** 先按章节或文件列全处理单元，依次记录已改、明确无需改、待作者确认或未完成。每段保存接受的改动和原稿位置，再扫一次跨节的术语、缩写和章节指向。表格单元、题注和重句要保留各自的位置。用原文件作为编辑底稿，令范围外内容自然保留。按需读[长稿、术语及双语工作方式](references/editorial-workflow.md)。
+4. **保留载体结构。** Markdown 和纯文本按行列替换。LaTeX 只选中可读文字，保留命令外壳、公式、引文键、标签、表列和源文件结构。Word 等有样式的文件先另存副本，优先修改原来的文本位置，按要求交付可编辑文件和可用的渲染预览。遇无法确认的结构先保留原件，交已核对部分并说明待处理位置。
+
+## 交付
+
+交付完整可编辑稿、逐句修订和作者待确认项。每条改动说明原文、改文、变更类型、具体理由、原稿位置。按需附术语首用、缩写全称、跨语言差异和影响编辑的限制。通过工具交付时，以用户给定的标识、格式、字段和附件要求为准。
+
+用[编辑清单与可运行示例](references/output-contract.md)构造清单：`source` 存原文和位置，`target` 存改文和理由，`uncertainties` 存未裁定的问题。指定 `source_document` 时，只把通过检查的修改落回原件，周边内容从原件保留。下面的路径可换为任何工作目录：
 
 ```bash
-python scripts/edit_workbench.py scaffold /input/case.json
+python scripts/edit_workbench.py finalize request.json edits.json --input-root originals --output-root edited
 ```
 
-运行：
+需要原有扩展名时可附 `--document-out edited-paper.tex`。工具也会生成 `result.json`、`revision-log.md` 和 `edit-audit.json`，其中保留拒绝的改动和原因。用户尚未指定格式时，文本稿可直接交付 Markdown 和结构化修订记录。
 
-```bash
-python scripts/edit_workbench.py finalize /input/case.json /app/work/edits.json --input-root /input --output-root /app/output
-```
+## 验收
 
-它会输出 `result.json`、可编辑 `polished.md`、逐句 `revision-log.md` 与 `edit-audit.json`。每个改句必须有具体 `edit_type` 和 `reason`；需保留原句的修改用 `status: rejected`。
-
-## 修改准则
-
-1. 完整覆盖题面指定章节、语言、期刊体例、术语表、缩写和双语要求，不只给建议或少量示例。
-2. 先修语法、句构、搭配、衔接和学术语域，再统一真正同义且角色一致的术语。不得靠删句解决表达问题。
-3. 保持实验主语、对象、时间点、比较基准、方向、否定范围、统计显著性和结论强度。`may/suggest/associated with` 不得升格为 `will/prove/cause`。
-4. 数字、单位、公式、图表号、引文和样品标识逐句守恒。语义护栏也检查“数字未变但对应组写反”的方向风险。
-5. Word 等格式敏感材料以原稿副本修改，并核对上下标、域、交叉引用、表格和特殊符号；条件允许时导出真实预览。
-
-合同与交付清单见 [references/output-contract.md](references/output-contract.md)。若审计出现强度、否定、方向或受保护标记漂移，结果保持 `partial`，修正后重跑；不要删掉告警冒充通过。
+1. 打开最终稿，与原件按指定范围逐段核对。检查未编辑部分、标题、段落、表格行列、引文键、公式和图表指向。再逐项核对交付清单，确认所有应交内容都能使用。
+2. 对照原句与修改稿，检查**哪一组对应哪个值**、相同编号属于图还是表、否定落在哪个比较上、语气是否升格。工具会拒绝明显的值组错配和受保护标记变更，语义层面的隐含比较与限定还要回读检查。
+3. 每条已接受修订能定位到原文。遇同一句在两个位置出现，用行列或结构位置分别核验。作者查询写清原读法、影响与所需确认，不在正文中替作者选定证据不足的读法。检查术语首次定义是否真实出现，避免多处定义同一个缩写。
+4. 打开最终文件并检查结构化记录是否指向这一版本。工具不可用、语义仍待确认或有范围未处理时，交付已核对的成果并明示剩余位置。

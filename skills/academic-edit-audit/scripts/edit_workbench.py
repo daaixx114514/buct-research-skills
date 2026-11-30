@@ -11,6 +11,7 @@ import sys
 from typing import Any
 
 import audit_alignment
+from document_spans import bind_document
 
 
 def load(path: Path) -> Any:
@@ -82,6 +83,9 @@ def contract_errors(case: dict, result: dict) -> list[str]:
                             k in type_map and isinstance(result[key], type_map[k]) and
                             not (k in {"integer", "number"} and isinstance(result[key], bool)) for k in kinds):
             errors.append(f"wrong contract type for {key}: expected {kind}")
+        allowed = schemas(case).get(key, {}).get("enum")
+        if isinstance(allowed, list) and result[key] not in allowed:
+            errors.append(f"{key} is outside its declared enum")
     return errors
 
 
@@ -94,9 +98,21 @@ def inventory(root: Path) -> list[dict]:
     return rows
 
 
+def case_status(case: dict, complete: bool) -> str:
+    choices = ("success", "complete", "completed") if complete else ("partial", "incomplete")
+    declared = schemas(case).get("status", {}).get("enum", [])
+    if not isinstance(declared, list):
+        return choices[0]
+    for choice in choices:
+        for label in declared:
+            if isinstance(label, str) and label.casefold() == choice:
+                return label
+    return choices[0]
+
+
 def scaffold(case: dict, root: Path) -> dict:
     result = {key: empty(key, schemas(case).get(key, {})) for key in fields(case)}
-    result.update({"case_id": case.get("case_id") or case.get("id", ""), "status": "partial",
+    result.update({"case_id": case.get("case_id") or case.get("id", ""), "status": case_status(case, complete=False),
                    "uncertainties": [{"kind": "work_in_progress", "detail": "Early result scaffold."}],
                    "sources": inventory(root), "change_records": [{"action": "scaffold"}]})
     return result
@@ -119,7 +135,7 @@ def validate_manifest(data: dict) -> list[str]:
     errors = []
     source = data.get("source", [])
     target = data.get("target", [])
-    if not source or not target:
+    if (not source or not target) and not (data.get("source_document") and not source and not target):
         errors.append("source and target segments are required")
     target_by_id = {str(x.get("id")): x for x in target}
     for row in source:
@@ -172,6 +188,7 @@ def main() -> int:
     done.add_argument("manifest", type=Path)
     done.add_argument("--input-root", type=Path, default=Path("/input"))
     done.add_argument("--output-root", type=Path, default=Path("/app/output"))
+    done.add_argument("--document-out", type=Path, help="also write the edited document at this relative path")
     args = p.parse_args()
     case = load(args.case)
     if args.command == "scaffold":
@@ -181,14 +198,42 @@ def main() -> int:
     early = scaffold(case, args.input_root)
     dump(args.output_root / "result.json", early)
     data = load(args.manifest)
+    # A bilingual correspondence or descriptive term is useful to an editor but
+    # cannot be applied as a same-language replacement rule.
+    terms = data.get("terminology", []).copy()
+    replacements = []
+    for term in data.get("glossary", []):
+        if isinstance(term, dict) and all(isinstance(term.get(k), str) and term[k].strip()
+                                          for k in ("source", "target")):
+            replacements.append(term)
+        else:
+            terms.append(term)
+    data["glossary"] = replacements
+    detected = audit_alignment.audit(data)["issues"]
+    protected = {"number", "unit", "citation", "formula", "tex_command", "figure_table_equation", "entity_value"}
+    blocked = {}
+    for finding in detected:
+        if finding["kind"] in protected:
+            blocked.setdefault(str(finding["id"]), []).append(finding["kind"])
+    guarded = []
+    for row in data["target"]:
+        issues = blocked.get(str(row["id"]))
+        if issues and row.get("status", "accepted") == "accepted":
+            row["status"] = "rejected"
+            row["reason"] = "Protected content changed: " + ", ".join(issues)
+            guarded.append(row["id"])
+    document, location_errors = bind_document(data, args.input_root)
     polished, changes, rejected, evidence = render(data)
+    if document is not None:
+        polished = document
     originals = {row["id"]: row["text"] for row in data["source"]}
     shipped = [{**row, "text": originals[row["id"]]}
                if row.get("status") == "rejected" and row["id"] in originals else row
                for row in data["target"]]
     alignment = audit_alignment.audit({**data, "target": shipped})
-    errors = validate_manifest(data)
-    if data.get("target_text"):
+    errors = location_errors + validate_manifest(data)
+    errors.extend(f"{ident}: proposed edit would change protected content" for ident in guarded)
+    if document is None and data.get("target_text"):
         if data["target_text"].split() == polished.split():
             polished = data["target_text"]
         else:
@@ -196,33 +241,70 @@ def main() -> int:
     blocking = [x for x in alignment["issues"] if x["kind"] not in {"glossary_variant"}]
     terminology = [{"canonical": x.get("target"), "source": x.get("source"),
                     "disallowed": x.get("disallowed", [])} for x in data.get("glossary", [])]
+    queries = []
+    sources_by_id = {str(row["id"]): row for row in data["source"]}
+    for note in data.get("uncertainties", []):
+        item = dict(note) if isinstance(note, dict) else {"query": str(note)}
+        ids = item.get("source_ids", [])
+        if isinstance(ids, str):
+            ids = [ids]
+        if not isinstance(ids, list):
+            errors.append("source_ids on an author query must be a list")
+            ids = []
+        if any(str(key) not in sources_by_id for key in ids):
+            errors.append("author query references an unknown source segment")
+        item["passages"] = [sources_by_id[str(key)] for key in ids if str(key) in sources_by_id]
+        if not item.get("query") and not item.get("detail"):
+            errors.append("author query needs its unresolved question or detail")
+        queries.append(item)
     result = early
+    abbreviation_rows = list(data.get("abbreviations", []))
+    listed = {v.get("abbreviation") for v in abbreviation_rows if isinstance(v, dict)}
+    abbreviation_rows.extend(row for row in abbreviations(polished) if row["abbreviation"] not in listed)
     payload = {"polished_text": polished, "changes": changes, "rejected_changes": rejected,
-               "terminology": terminology, "abbreviations": abbreviations(polished), "evidence": evidence}
+               "terminology": terminology + terms, "abbreviations": abbreviation_rows, "evidence": evidence}
     for key, value in payload.items():
         if key in fields(case) or key in {"polished_text", "changes", "evidence"}:
             result[key] = fit(case, key, value)
-    result["status"] = "success" if not errors and not blocking else "partial"
-    result["uncertainties"] = ([{"kind": "edit_review", "detail": x} for x in errors] +
+    result["status"] = case_status(case, complete=not errors and not blocking and not queries)
+    result["uncertainties"] = (queries + [{"kind": "edit_review", "detail": x} for x in errors] +
                                [{"kind": x["kind"], "detail": json.dumps(x, ensure_ascii=False)} for x in blocking])
     result["change_records"] = [{"action": "language_edit", "accepted": len(changes),
                                   "rejected": len(rejected)},
                                  {"action": "semantic_guard", "issues": len(alignment["issues"])}]
     errors.extend(contract_errors(case, result))
     if errors:
-        result["status"] = "partial"
+        result["status"] = case_status(case, complete=False)
         result["uncertainties"].extend({"kind": "contract", "detail": x} for x in errors
                                         if not any(x == row.get("detail") for row in result["uncertainties"]))
     dump(args.output_root / "result.json", result)
-    (args.output_root / "polished.md").write_text(polished.rstrip() + "\n", encoding="utf-8")
-    dump(args.output_root / "edit-audit.json", {"manifest_errors": errors, "alignment": alignment})
+    with (args.output_root / "polished.md").open("w", encoding="utf-8", newline="") as stream:
+        stream.write(polished if document is not None else polished.rstrip() + "\n")
+    if args.document_out:
+        destination = (args.output_root / args.document_out).resolve()
+        if args.document_out.is_absolute() or not destination.is_relative_to(args.output_root.resolve()):
+            raise ValueError("--document-out must be relative to --output-root")
+        if destination.name in {"result.json", "revision-log.md", "edit-audit.json"}:
+            raise ValueError("--document-out cannot overwrite a companion artifact")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes((args.output_root / "polished.md").read_bytes())
+    dump(args.output_root / "edit-audit.json", {"manifest_errors": errors, "alignment": alignment,
+                                               "protected_rejections": [finding for finding in detected
+                                                                        if finding.get("id") in guarded]})
     change_lines = ["# Revision log", ""]
     for row in changes:
-        change_lines += [f"## {row['id']} — {row['edit_type']}", "", f"- Original: {row['original']}",
+        change_lines += [f"## {row['id']} — {row['edit_type']}", "", f"- Location: {row['locator']}", f"- Original: {row['original']}",
                          f"- Edited: {row['edited']}", f"- Reason: {row['reason']}", ""]
     for row in rejected:
         change_lines += [f"## {row['id']} — rejected", "", f"- Retained: {row['original']}",
                          f"- Proposed edit: {row['edited']}", f"- Reason: {row['reason']}", ""]
+    if queries:
+        change_lines += ["## Author queries", ""]
+        for item in queries:
+            change_lines += [str(item.get("query") or item.get("detail") or item), ""]
+            for segment in item["passages"]:
+                change_lines += [f"- {segment.get('locator') or segment['id']} — {segment['text']}"]
+            change_lines.append("")
     (args.output_root / "revision-log.md").write_text("\n".join(change_lines), encoding="utf-8")
     print(json.dumps({"status": result["status"], "issues": len(blocking),
                       "issue_counts": alignment["issue_counts"], "errors": errors}, ensure_ascii=False))

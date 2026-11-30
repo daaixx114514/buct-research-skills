@@ -1,0 +1,10 @@
+{
+  "evidence": [
+    {"id": "E1", "source": "run.txt", "text_path": "run.txt", "locator": "line 1", "excerpt": "Defaults: threads=8"},
+    {"id": "E2", "source": "run.txt", "text_path": "run.txt", "locator": "line 2", "excerpt": "R2 sampler resolved threads=4"}
+  ],
+  "items": [
+    {"id": "P1", "statement": "The default is 8 threads.", "status": "supported", "evidence_ids": ["E1"], "scope": "sampler", "run": "R2", "parameter": "threads", "value_origin": "default", "value": 8},
+    {"id": "P2", "statement": "R2 ran with 4 threads.", "status": "supported", "evidence_ids": ["E2"], "scope": "sampler", "run": "R2", "parameter": "threads", "value_origin": "effective", "value": 4}
+  ]
+}

@@ -17,3 +17,5 @@ python scripts/introduction_workbench.py finalize examples/case.json examples/in
 - `evidence_map` links every substantive claim to source, locator and short excerpt. `change_log` records composition and review actions; `preserved_facts` retains the cited source facts.
 - Every gap has evidence, explicit scope and dependencies on comparison claims. Every contribution has manuscript evidence and completed/planned status.
 - Keep editable `introduction.md`, `claim-evidence-map.json`, `comparison-matrix.tsv` and `intro-audit.json`; unsupported claims keep the result partial.
+
+台账可在作者证据上标 work_status（completed、ongoing 或 planned）。已完成贡献仅有明确计划或进行中证据会被拒收。需要声明定量排序时在相关工作论断设 comparison_mode 为 quantitative，并以 comparison_rows 关联至少两条矩阵 id。各行在 metric、unit、conditions、baseline 使用兼容的规范标签，审计检查这些标签一致。纯文本的 line N 或 lines N-M 使用原文件行范围。

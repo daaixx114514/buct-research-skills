@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from xml.etree import ElementTree
 import sys
 from typing import Any
 
@@ -97,6 +98,48 @@ def fold(text: str) -> str:
     return re.sub(r"\s+", " ", str(text)).strip()
 
 
+# Exact text-line locators are verified at the cited location, while other locator
+# conventions retain the existing source-wide check and need separate review.
+TEXT_LINE_LOCATOR = re.compile(r"^lines?\s+(\d+)(?:\s*[-–—]\s*(\d+))?(?=$|[\s,.;:])", re.I)
+PARAGRAPH_LOCATOR = re.compile(r"^(?:paragraph\s+|para\.\s+|p#)([\w.-]+)(?=$|[\s,;:])", re.I)
+
+
+def evidence_scope(source_text: str, item: dict, source_path: Path) -> tuple[str, str]:
+    locator = str(item.get("locator", "")).strip()
+    if source_path.suffix.lower() in {".xml", ".jats", ".nxml"}:
+        match = PARAGRAPH_LOCATOR.match(locator)
+        paragraph_id = item.get("paragraph_id") or (match[1] if match else "")
+        if not paragraph_id:
+            return source_text, ""
+        if match and match[1] != paragraph_id:
+            return "", "locator and paragraph_id refer to different paragraphs"
+        try:
+            article = ElementTree.fromstring(source_text)
+        except ElementTree.ParseError:
+            return "", "cannot parse source XML at the specified paragraph"
+        paragraphs = [node for node in article.iter() if node.tag.rsplit("}", 1)[-1] == "p"
+                      and paragraph_id in (node.get("id"), node.get("{http://www.w3.org/XML/1998/namespace}id"))]
+        if len(paragraphs) != 1:
+            return "", "specified XML paragraph id is missing or ambiguous"
+        scoped = "".join(paragraphs[0].itertext())
+        if fold(item.get("excerpt", "")) not in fold(scoped):
+            return scoped, "excerpt absent from specified XML paragraph"
+        return scoped, ""
+    if source_path.suffix.lower() not in {".txt", ".md", ".csv", ".tsv"}:
+        return source_text, ""
+    match = TEXT_LINE_LOCATOR.match(locator)
+    if not match:
+        return source_text, ""
+    start, end = int(match[1]), int(match[2] or match[1])
+    lines = source_text.splitlines()
+    if not 1 <= start <= end <= len(lines):
+        return "", "line locator outside cited source"
+    scoped_text = "\n".join(lines[start - 1 : end])
+    if fold(item.get("excerpt", "")) not in fold(scoped_text):
+        return scoped_text, "excerpt absent from specified line locator"
+    return scoped_text, ""
+
+
 def safe_source(root: Path, relative: Any) -> Path | None:
     if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
         return None
@@ -108,6 +151,16 @@ def normalized_records(data: dict) -> list[dict]:
     rows = []
     for raw in data.get("records", []):
         row = json.loads(json.dumps(raw, ensure_ascii=False))
+        quantity = row.get("object")
+        if (isinstance(quantity, dict) and set(quantity) == {"value", "unit"}
+                and type(quantity["value"]) in (str, int, float)
+                and str(quantity["value"]).strip() and isinstance(quantity["unit"], str)
+                and quantity["unit"].strip()):
+            row["object_quantity"] = quantity
+            row["object"] = f"{quantity['value']} {quantity['unit']}"
+        elif isinstance(quantity, dict) and quantity:
+            row["object_structured"] = quantity
+            row["object"] = json.dumps(quantity, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         semantic = {key: row.get(key) for key in ("subject", "predicate", "object", "statement", "conditions")}
         row.setdefault("id", "np-" + nanopub.digest(semantic)[:16])
         row.setdefault("conditions", {})
@@ -167,11 +220,16 @@ def audit(records: list[dict], root: Path) -> dict:
             original = safe_source(root, source_name)
             text_name = item.get("text_path")
             text_source = safe_source(root, text_name) if text_name else original
+            if original and original.suffix.lower() in {".xml", ".jats", ".nxml"} and (
+                item.get("paragraph_id") or PARAGRAPH_LOCATOR.match(str(item.get("locator", "")).strip())
+            ):
+                text_source = original
+                text_name = None
             if source_name and original is None:
                 errors.append(f"{prefix}: source path is missing or unsafe")
             if text_name and text_source is None:
                 errors.append(f"{prefix}: text_path is missing or unsafe")
-            elif text_source is None or (not text_name and text_source.suffix.lower() not in {".txt", ".md", ".csv", ".tsv", ".json", ".jsonl", ".xml", ".html", ".rst"}):
+            elif text_source is None or (not text_name and text_source.suffix.lower() not in {".txt", ".md", ".csv", ".tsv", ".json", ".jsonl", ".xml", ".jats", ".nxml", ".html", ".rst"}):
                 warnings.append(f"{prefix}: excerpt not checked by text matching; review specified locator")
             else:
                 try:
@@ -179,7 +237,10 @@ def audit(records: list[dict], root: Path) -> dict:
                 except (OSError, UnicodeError):
                     errors.append(f"{prefix}: cannot read source as UTF-8 text")
                 else:
-                    if fold(item.get("excerpt", "")) not in fold(source_text):
+                    scope, issue = evidence_scope(source_text, item, text_source)
+                    if issue:
+                        errors.append(f"{prefix}: {issue}")
+                    elif fold(item.get("excerpt", "")) not in fold(scope):
                         errors.append(f"{prefix}: excerpt absent from indicated source")
             if len(fold(item.get("excerpt", ""))) > 800:
                 warnings.append(f"{prefix}: excerpt is broad; reduce to minimum sufficient span")
@@ -201,8 +262,7 @@ def jsonld(records: list[dict]) -> dict:
                "dct": "http://purl.org/dc/terms/", "ev": "urn:paper-evidence:terms:"}
     graph = []
     for row in records:
-        uid = nanopub.digest([row.get(k) for k in ("subject", "predicate", "object", "statement", "conditions", "evidence")])
-        base = f"urn:paper-evidence:np:{uid}"
+        base = nanopub.publication_iri(row)
         graph.append({"@id": base, "@type": "np:Nanopublication",
                       "np:hasAssertion": {"@id": base + ":assertion"},
                       "np:hasProvenance": {"@id": base + ":provenance"},
@@ -248,10 +308,21 @@ def main() -> int:
     args.output_root.mkdir(parents=True, exist_ok=True)
     result = scaffold(case, args.input_root)
     dump(args.output_root / "result.json", result)
-    records = normalized_records(load(args.ledger))
+    ledger = load(args.ledger)
+    reported = []
+    classified_gaps = []
+    for row in ledger.get("records", []):
+        if row.get("record_kind") == "reporting_gap":
+            classified_gaps.append({"kind": "reporting_gap", "detail": row.get("statement", ""),
+                                    "evidence": row.get("evidence", [])})
+        else:
+            reported.append(row)
+    records = normalized_records({"records": reported})
     report = audit(records, args.input_root)
     invalid = set(report["invalid_record_indices"])
     accepted = [row for index, row in enumerate(records) if index not in invalid]
+    for row in accepted:
+        row["nanopub_iri"] = nanopub.publication_iri(row)
     trig, exported = nanopub.emit({"records": accepted})
     (args.output_root / "nanopublications.trig").write_text(trig + "\n", encoding="utf-8")
     dump(args.output_root / "nanopublications.json", {"records": accepted})
@@ -273,8 +344,12 @@ def main() -> int:
             result[key] = fit(case, key, evidence)
         elif any(token in key.lower() for token in ("deliver", "artifact", "output")):
             result[key] = fit(case, key, artifacts)
-    result.update({"status": "success" if report["ok"] and not report["warnings"] else "partial",
-                   "uncertainties": ([{"kind": "validation", "detail": x} for x in report["errors"]] +
+    gaps = ledger.get("uncertainties", [])
+    if not isinstance(gaps, list):
+        gaps = [gaps]
+    gaps = gaps + classified_gaps
+    result.update({"status": "success" if report["ok"] and not report["warnings"] and not gaps else "partial",
+                   "uncertainties": (gaps + [{"kind": "validation", "detail": x} for x in report["errors"]] +
                                      [{"kind": "review", "detail": x} for x in report["warnings"]]),
                    "change_records": [{"action": "normalize_atomic_assertions", "count": len(records)},
                                       {"action": "validate_evidence", "count": len(evidence)},

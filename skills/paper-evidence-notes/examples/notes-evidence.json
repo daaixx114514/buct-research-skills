@@ -1,0 +1,22 @@
+{
+  "evidence": [
+    {
+      "id": "E1",
+      "source": "study.txt",
+      "locator": "Table 2 row 3, line 3",
+      "excerpt": "Table 2 row 3: experimental group, 7.2 min.",
+      "text_path": "study.txt",
+      "line_start": 3
+    }
+  ],
+  "items": [
+    {
+      "id": "N1",
+      "statement": "实验组为 7.2 min。",
+      "status": "supported",
+      "evidence_ids": [
+        "E1"
+      ]
+    }
+  ]
+}

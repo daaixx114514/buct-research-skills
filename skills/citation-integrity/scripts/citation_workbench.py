@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sys
 from typing import Any
+from urllib.parse import unquote
 
 import audit_citations
 
@@ -114,9 +115,45 @@ def body_text(data: dict, input_root: Path) -> str:
     return path.read_text(encoding="utf-8-sig")
 
 
+
+def keep_linked_files(text, data, input_root, output_root):
+    targets = re.compile(r"\]\(\s*<?(\./[^>\s)]+)|^ {0,3}\[[^\]\n]+\]:\s*<?(\./[^>\s]+)", re.MULTILINE)
+    owned = {"result.json", "manuscript-cited.md", "bibliography.md", "bibliography.json",
+             "references.bib", "citation-map.json", "dedup-report.json"}
+    base = (input_root / data["body_path"]).parent if not isinstance(data.get("body"), str) else input_root
+    input_root, output_root = input_root.resolve(), output_root.resolve()
+    copied, errors = [], []
+    code = list(audit_citations.code_ranges(text))
+    for match in targets.finditer(text):
+        if any(start <= match.start() < end for start, end in code):
+            continue
+        raw_target = match[1] or match[2]
+        name = unquote(re.split(r"[#?]", raw_target, maxsplit=1)[0])
+        relative = Path(name)
+        source = (base / relative).resolve()
+        output = (output_root / relative).resolve()
+        if ("\\" in name or ":" in name or relative.is_absolute() or ".." in relative.parts
+                or not source.is_relative_to(input_root) or not output.is_relative_to(output_root)
+                or relative.as_posix() in owned):
+            errors.append(f"unsafe local manuscript link: {raw_target}")
+        elif not source.is_file():
+            errors.append(f"missing local manuscript link: {raw_target}")
+        elif relative.as_posix() not in copied:
+            contents = source.read_bytes()
+            if output.exists() and (not output.is_file() or output.read_bytes() != contents):
+                errors.append(f"linked file conflicts with existing output: {raw_target}")
+                continue
+            output.parent.mkdir(parents=True, exist_ok=True)
+            if not output.exists():
+                output.write_bytes(contents)
+            copied.append(relative.as_posix())
+    return copied, list(dict.fromkeys(errors))
+
+
 def decision_map(records: list[dict], decisions: list[dict]) -> tuple[dict[str, str], list[dict], list[str]]:
     aliases = {str(row["id"]): str(row["id"]) for row in records}
     log, errors = [], []
+    records_by_id = {str(record["id"]): record for record in records}
     record_ids = set(aliases)
     for row in decisions:
         ids = [str(x) for x in row.get("ids", [])]
@@ -129,29 +166,30 @@ def decision_map(records: list[dict], decisions: list[dict]) -> tuple[dict[str, 
             if not canonical or canonical not in ids or not row.get("basis"):
                 errors.append(f"merge {ids} needs canonical_id within IDs and a basis")
                 continue
+            conflicts = sorted({field for key in ids if key != canonical
+                                for field in audit_citations.conflicting_identity(records_by_id[canonical], records_by_id[key])})
+            if conflicts and not row.get("identity_evidence"):
+                errors.append(f"merge {ids} has conflicting {', '.join(conflicts)}; cite verified identity evidence")
+                continue
             for key in ids:
                 aliases[key] = canonical
         elif action not in {"keep_separate", "pending"}:
             errors.append(f"unsupported decision {action} for {ids}")
         log.append({"action": action, "ids": ids, "canonical_id": row.get("canonical_id"),
-                    "basis": row.get("basis", "requires review")})
+                    "basis": row.get("basis", "requires review"),
+                    **({"identity_evidence": row["identity_evidence"]} if row.get("identity_evidence") else {})})
     return aliases, log, errors
 
 
 def rewrite_numeric(text: str, records: list[dict], aliases: dict[str, str]) -> tuple[str, list[dict], list[str], dict[str, int]]:
-    old_to_id: dict[int, str] = {}
-    ambiguous = set()
+    old_to_ids: dict[int, list[str]] = {}
     errors = []
     for record in records:
         number = record.get("number")
-        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+        if not isinstance(number, int) or number < 1:
             errors.append(f"{record.get('id')}: positive integer number required")
-        elif number in old_to_id or number in ambiguous:
-            errors.append(f"duplicate old bibliography number: {number}")
-            ambiguous.add(number)
-            old_to_id.pop(number, None)
         else:
-            old_to_id[number] = str(record["id"])
+            old_to_ids.setdefault(number, []).append(str(record["id"]))
     stable_to_new: dict[str, int] = {}
     events = []
 
@@ -163,28 +201,42 @@ def rewrite_numeric(text: str, records: list[dict], aliases: dict[str, str]) -> 
                 errors.append(f"invalid citation range: {component}")
                 return match.group(0)
             numbers.extend(range(bounds[0], bounds[-1] + 1))
-        new_numbers, unresolved = [], []
-        for old in numbers:
-            record_id = old_to_id.get(old)
-            if record_id is None:
-                errors.append(f"unresolved citation number: {old}")
-                unresolved.append(str(old))
+        new_numbers = []
+        pending = []
+        for old in dict.fromkeys(numbers):
+            record_ids = old_to_ids.get(old, [])
+            canonical_ids = {aliases.get(record_id, record_id) for record_id in record_ids}
+            if len(canonical_ids) != 1:
+                reason = "ambiguous old citation" if record_ids else "unresolved citation"
+                errors.append(f"{reason} number: {old}")
+                pending.append(str(old))
+                events.append({"offset": match.start(), "original_marker": match.group(0),
+                               "old_number": old, "status": "needs_review", "reason": reason,
+                               "candidate_record_ids": record_ids})
                 continue
-            stable = aliases.get(record_id, record_id)
+            record_id = record_ids[0]
+            stable = next(iter(canonical_ids))
             if stable not in stable_to_new:
                 stable_to_new[stable] = len(stable_to_new) + 1
             new = stable_to_new[stable]
             if new not in new_numbers:
                 new_numbers.append(new)
             events.append({"offset": match.start(), "old_number": old, "record_id": record_id,
-                           "stable_id": stable, "new_number": new})
-        rendered = "[" + ", ".join(map(str, new_numbers)) + "]" if new_numbers else ""
-        if unresolved:
-            note = "⟦unresolved original citation: " + ", ".join(dict.fromkeys(unresolved)) + "⟧"
-            return f"{rendered} {note}".strip()
-        return rendered or match.group(0)
+                           "stable_id": stable, "new_number": new, "status": "resolved"})
+        parts = []
+        if new_numbers:
+            parts.append("[" + ", ".join(map(str, new_numbers)) + "]")
+        if pending:
+            parts.append("⟦待核原引用号 " + ", ".join(pending) + "⟧")
+        return " ".join(parts) or match.group(0)
 
-    rewritten = audit_citations.MARK.sub(replace, text)
+    parts = []
+    cursor = 0
+    for match in audit_citations.citation_matches(text):
+        parts.extend((text[cursor:match.start()], replace(match)))
+        cursor = match.end()
+    parts.append(text[cursor:])
+    rewritten = "".join(parts)
     return rewritten, events, list(dict.fromkeys(errors)), stable_to_new
 
 
@@ -205,6 +257,12 @@ def format_record(record: dict, number: int) -> str:
     chunks = [x for x in (author_text, str(record.get("title", "")).strip(),
                            str(record.get("container_title", record.get("journal", ""))).strip(),
                            str(record.get("year", "")).strip()) if x]
+    for key, label in (("volume", "vol."), ("issue", "no."), ("pages", "pp.")):
+        if record.get(key) not in (None, ""):
+            chunks.append(f"{label} {record[key]}")
+    article = record.get("article_number") or record.get("article-number") or record.get("eid")
+    if article is not None:
+        chunks.append(f"article {article}")
     d = audit_citations.doi(record.get("doi", ""))
     if d:
         chunks.append(f"https://doi.org/{d}")
@@ -226,7 +284,9 @@ def bibtex(records: list[dict]) -> str:
         fields = {"title": record.get("title"), "author": author_text,
                   "year": record.get("year"), "journal": record.get("container_title", record.get("journal")),
                   "volume": record.get("volume"), "number": record.get("issue"),
-                  "pages": record.get("pages"), "doi": audit_citations.doi(record.get("doi", ""))}
+                  "pages": record.get("pages"),
+                  "eid": record.get("article_number") or record.get("article-number") or record.get("eid"),
+                  "doi": audit_citations.doi(record.get("doi", ""))}
         key = re.sub(r"[^A-Za-z0-9_:+./-]", "_", str(record["id"]))
         lines = [f"@{kind}{{{key},"]
         lines.extend(f"  {key} = {{{value}}}," for key, value in fields.items() if value not in (None, "", []))
@@ -260,10 +320,12 @@ def main() -> int:
     if not records or len({str(x.get("id")) for x in records}) != len(records):
         raise ValueError("records need unique stable IDs")
     aliases, decision_log, decision_errors = decision_map(records, data.get("merge_decisions", []))
-    text, events, rewrite_errors, numbering = rewrite_numeric(body_text(data, args.input_root), records, aliases)
+    original = body_text(data, args.input_root)
+    text, events, rewrite_errors, numbering = rewrite_numeric(original, records, aliases)
+    linked_files, linked_errors = keep_linked_files(original, data, args.input_root, args.output_root)
     candidate_report = audit_citations.candidates(records)
-    decided_pairs = {frozenset(map(str, x.get("ids", []))) for x in data.get("merge_decisions", [])
-                     if x.get("decision", x.get("action")) in {"merge", "keep_separate"}}
+    decided_pairs = {frozenset(map(str, x.get("ids", []))) for x in decision_log
+                     if x["action"] in {"merge", "keep_separate"}}
     pending_pairs = [x for x in candidate_report["candidate_pairs"]
                      if frozenset(map(str, x["ids"])) not in decided_pairs]
     by_id = {str(x["id"]): x for x in records}
@@ -295,11 +357,10 @@ def main() -> int:
         row = dict(claim)
         original_ids = [str(x) for x in claim.get("citation_ids", [])]
         stable_ids = [aliases.get(x, x) for x in original_ids]
-        if stable_ids != original_ids:
-            row["canonical_ids"] = stable_ids
-            row["citation_numbers"] = [numbering[x] for x in stable_ids if x in numbering]
+        row["canonical_ids"] = list(dict.fromkeys(stable_ids))
+        row["citation_numbers"] = [numbering[x] for x in row["canonical_ids"] if x in numbering]
         normalized_claims.append(row)
-    errors = decision_errors + rewrite_errors + claim_errors + metadata_errors
+    errors = decision_errors + rewrite_errors + claim_errors + metadata_errors + linked_errors
     errors.extend(f"malformed identifier: {x}" for x in candidate_report["review"])
     if audit["unresolved"] or audit["duplicates"] or not audit["bibliography_contiguous"] or not audit["order_consistent"]:
         errors.append("numeric citation audit failed")
@@ -315,7 +376,9 @@ def main() -> int:
     deliverable = {"manuscript": "manuscript-cited.md", "bibliography": "bibliography.md",
                    "bibtex": "references.bib",
                    "structured_bibliography": "bibliography.json", "citation_map": "citation-map.json"}
-    preserved = [{"id": row["id"], **{k: row[k] for k in ("doi", "volume", "issue", "pages", "type") if k in row}}
+    if linked_files:
+        deliverable["linked_assets"] = linked_files
+    preserved = [{"id": row["id"], **{k: row[k] for k in ("doi", "volume", "issue", "pages", "article_number", "article-number", "eid", "type") if k in row}}
                  for row in records]
     result.update({"status": "success" if not errors and not pending_pairs else "partial",
                    "deliverable": fit(case, "deliverable", deliverable),

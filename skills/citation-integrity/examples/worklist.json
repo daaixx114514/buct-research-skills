@@ -1,0 +1,53 @@
+{
+  "body": "### Results\nDry specimen S2 gained 4 mg after 1 h [8].\n\nFigure 3. The mist run LED shifted by 7 nm [4, 97].",
+  "records": [
+    {
+      "id": "rigid",
+      "number": 8,
+      "title": "Dry Rig Report",
+      "authors": [
+        "R. Kim"
+      ],
+      "year": 2025,
+      "doi": "10.99999/local.dry",
+      "volume": "2",
+      "issue": "4",
+      "pages": "10-12",
+      "type": "article",
+      "excerpt": "Results paragraph 2. Dry specimen S2 gained 4 mg after 1 h."
+    },
+    {
+      "id": "mist",
+      "number": 4,
+      "title": "Mist Rig Report",
+      "authors": [
+        "T. Tan"
+      ],
+      "year": 2025,
+      "doi": "10.99999/local.mist",
+      "type": "article",
+      "excerpt": "Figure 3 caption. The mist run LED shifted by 7 nm."
+    }
+  ],
+  "merge_decisions": [],
+  "claims": [
+    {
+      "id": "c1",
+      "statement": "Dry specimen S2 gained 4 mg after 1 h",
+      "locator": "Results",
+      "citation_ids": [
+        "rigid"
+      ],
+      "support_note": "Dry Rig Report Results paragraph 2"
+    },
+    {
+      "id": "c2",
+      "statement": "Mist run LED shifted by 7 nm",
+      "locator": "Figure 3",
+      "citation_ids": [
+        "mist"
+      ],
+      "support_note": "Mist Rig Report Figure 3 caption"
+    }
+  ]
+}

@@ -53,12 +53,31 @@ def safe_artifact(root, relative):
     return target.is_relative_to(root.resolve()) and target.is_file() and target.stat().st_size > 0
 
 
+def delivery_errors(contract, result):
+    properties = contract.get("properties", {}) if isinstance(contract, dict) else {}
+    status_schema = properties.get("status", {}) if isinstance(properties, dict) else {}
+    enum = status_schema.get("enum") if isinstance(status_schema, dict) else None
+    status = result.get("status")
+    defaults = ("complete", "completed", "success", "ok", "partial", "blocked", "failed", "unable_to_determine", "refused")
+    errors = []
+    if status not in (enum if isinstance(enum, list) else defaults):
+        errors.append("top-level status must describe the run using the delivery contract")
+    for field in ("sources", "change_records"):
+        value = result.get(field)
+        if not isinstance(value, (list, dict)) or not value:
+            errors.append(f"missing or empty delivery inventory: {field}")
+    if "uncertainties" not in result:
+        errors.append("missing uncertainties")
+    return errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", type=Path)
     parser.add_argument("--result", type=Path)
     parser.add_argument("--require", action="append", default=[])
     parser.add_argument("--artifact", action="append", default=[])
+    parser.add_argument("--delivery", action="store_true", help="check status and delivery audit metadata")
     args = parser.parse_args()
     case = read(args.case)
     contract = case.get("output_contract")
@@ -84,6 +103,8 @@ def main():
                 errors.append(f"missing field: {name}")
                 break
             value = value[part]
+    if args.delivery:
+        errors.extend(delivery_errors(contract, result))
     for name in args.artifact:
         if not safe_artifact(args.result.parent, name):
             errors.append(f"artifact missing, empty, or unsafe: {name}")

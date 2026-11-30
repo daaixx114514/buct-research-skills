@@ -1,0 +1,684 @@
+{
+  "records": [
+    {
+      "id": "demo-01",
+      "subject": "Array cell S-01",
+      "predicate": "has_value",
+      "object": {
+        "value": "1.7",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-01 had an observed width of 1.7 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 2",
+          "excerpt": "Array cell S-01\t1.7\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-02",
+      "subject": "Array cell S-02",
+      "predicate": "has_value",
+      "object": {
+        "value": "1.9",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-02 had an observed width of 1.9 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 3",
+          "excerpt": "Array cell S-02\t1.9\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-03",
+      "subject": "Array cell S-03",
+      "predicate": "has_value",
+      "object": {
+        "value": "2.1",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-03 had an observed width of 2.1 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 4",
+          "excerpt": "Array cell S-03\t2.1\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-04",
+      "subject": "Array cell S-04",
+      "predicate": "has_value",
+      "object": {
+        "value": "2.3",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-04 had an observed width of 2.3 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 5",
+          "excerpt": "Array cell S-04\t2.3\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-05",
+      "subject": "Array cell S-05",
+      "predicate": "has_value",
+      "object": {
+        "value": "2.5",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-05 had an observed width of 2.5 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 6",
+          "excerpt": "Array cell S-05\t2.5\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-06",
+      "subject": "Array cell S-06",
+      "predicate": "has_value",
+      "object": {
+        "value": "2.7",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-06 had an observed width of 2.7 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 7",
+          "excerpt": "Array cell S-06\t2.7\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-07",
+      "subject": "Array cell S-07",
+      "predicate": "has_value",
+      "object": {
+        "value": "2.9",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-07 had an observed width of 2.9 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 8",
+          "excerpt": "Array cell S-07\t2.9\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-08",
+      "subject": "Array cell S-08",
+      "predicate": "has_value",
+      "object": {
+        "value": "3.1",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-08 had an observed width of 3.1 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 9",
+          "excerpt": "Array cell S-08\t3.1\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-09",
+      "subject": "Array cell S-09",
+      "predicate": "has_value",
+      "object": {
+        "value": "3.3",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-09 had an observed width of 3.3 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 10",
+          "excerpt": "Array cell S-09\t3.3\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-10",
+      "subject": "Array cell S-10",
+      "predicate": "has_value",
+      "object": {
+        "value": "3.5",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-10 had an observed width of 3.5 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 11",
+          "excerpt": "Array cell S-10\t3.5\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-11",
+      "subject": "Array cell S-11",
+      "predicate": "has_value",
+      "object": {
+        "value": "3.7",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-11 had an observed width of 3.7 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 12",
+          "excerpt": "Array cell S-11\t3.7\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-12",
+      "subject": "Array cell S-12",
+      "predicate": "has_value",
+      "object": {
+        "value": "3.9",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-12 had an observed width of 3.9 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 13",
+          "excerpt": "Array cell S-12\t3.9\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-13",
+      "subject": "Array cell S-13",
+      "predicate": "has_value",
+      "object": {
+        "value": "4.1",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-13 had an observed width of 4.1 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 14",
+          "excerpt": "Array cell S-13\t4.1\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-14",
+      "subject": "Array cell S-14",
+      "predicate": "has_value",
+      "object": {
+        "value": "4.3",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-14 had an observed width of 4.3 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 15",
+          "excerpt": "Array cell S-14\t4.3\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-15",
+      "subject": "Array cell S-15",
+      "predicate": "has_value",
+      "object": {
+        "value": "4.5",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-15 had an observed width of 4.5 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 16",
+          "excerpt": "Array cell S-15\t4.5\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-16",
+      "subject": "Array cell S-16",
+      "predicate": "has_value",
+      "object": {
+        "value": "4.7",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-16 had an observed width of 4.7 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 17",
+          "excerpt": "Array cell S-16\t4.7\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-17",
+      "subject": "Array cell S-17",
+      "predicate": "has_value",
+      "object": {
+        "value": "4.9",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-17 had an observed width of 4.9 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 18",
+          "excerpt": "Array cell S-17\t4.9\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-18",
+      "subject": "Array cell S-18",
+      "predicate": "has_value",
+      "object": {
+        "value": "5.1",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-18 had an observed width of 5.1 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 19",
+          "excerpt": "Array cell S-18\t5.1\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-19",
+      "subject": "Array cell S-19",
+      "predicate": "has_value",
+      "object": {
+        "value": "5.3",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-19 had an observed width of 5.3 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 20",
+          "excerpt": "Array cell S-19\t5.3\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    },
+    {
+      "id": "demo-20",
+      "subject": "Array cell S-20",
+      "predicate": "has_value",
+      "object": {
+        "value": "5.5",
+        "unit": "mm"
+      },
+      "statement": "Array cell S-20 had an observed width of 5.5 mm.",
+      "conditions": {},
+      "atomicity": {
+        "decision": "atomic",
+        "basis": "One cell width per record"
+      },
+      "evidence": [
+        {
+          "source": {
+            "title": "Synthetic teaching width table",
+            "authors": [
+              "Sample Lab"
+            ],
+            "year": 2025,
+            "path": "twenty.tsv"
+          },
+          "locator": "line 21",
+          "excerpt": "Array cell S-20\t5.5\tmm",
+          "support": "direct"
+        }
+      ],
+      "confidence": {
+        "level": "direct",
+        "basis": "The row explicitly records one measurement."
+      }
+    }
+  ]
+}
