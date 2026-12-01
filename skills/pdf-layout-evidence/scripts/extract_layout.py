@@ -264,7 +264,12 @@ def tag(block):
         return "caption"
     if len(text) < 110 and HEADING.match(text):
         return "heading_candidate"
-    if len(text) <= 230 and FORMULA.search(text) and re.search(r"\(\d+[a-z]?\)\s*$", text):
+    numbered_equation = re.search(r"\(\d+[a-z]?\)\s*$", text)
+    equation_shaped = re.match(
+        r"^\s*[A-Zα-ωΑ-Ω][A-Za-z0-9_{}()^α-ωΑ-Ω]*\s*(?:=|≈|≠|≤|≥|<|>)\s*\S+",
+        text,
+    )
+    if len(text) <= 230 and FORMULA.search(text) and (numbered_equation or equation_shaped):
         return "equation_candidate"
     return "text"
 
