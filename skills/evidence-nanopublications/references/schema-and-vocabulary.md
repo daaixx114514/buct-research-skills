@@ -48,7 +48,7 @@ python scripts/nanopub_workbench.py finalize examples/case.json examples/atomic.
 
 短文本材料使用 `line N` 或 `lines N-M` 时，工具逐行核查短引。JATS/XML 原件可加 `paragraph_id`，或者使用 `paragraph result-1` 形式的定位，工具回到对应的实际 `p` 元素检查短引，包括斜体等内部标签里的文字。短引只在其他段落出现时，该记录会进入拒绝项。PDF、图、表的定位及科学语义需回看原件。
 
-20 条独立断言样例使用自建表格，保存在 `examples/twenty.tsv` 和 `examples/twenty.json`。每项记录携带自己的行号、数值与单位。
+20 条独立断言样例使用自建表格，保存在 `examples/twenty.txt` 和 `examples/twenty.json`。每项记录携带自己的行号、数值与单位。
 
 ```bash
 python scripts/nanopub_workbench.py finalize examples/case.json examples/twenty.json --input-root examples --output-root demo-twenty

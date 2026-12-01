@@ -22,7 +22,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 2",
           "excerpt": "Array cell S-01\t1.7\tmm",
@@ -56,7 +56,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 3",
           "excerpt": "Array cell S-02\t1.9\tmm",
@@ -90,7 +90,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 4",
           "excerpt": "Array cell S-03\t2.1\tmm",
@@ -124,7 +124,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 5",
           "excerpt": "Array cell S-04\t2.3\tmm",
@@ -158,7 +158,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 6",
           "excerpt": "Array cell S-05\t2.5\tmm",
@@ -192,7 +192,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 7",
           "excerpt": "Array cell S-06\t2.7\tmm",
@@ -226,7 +226,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 8",
           "excerpt": "Array cell S-07\t2.9\tmm",
@@ -260,7 +260,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 9",
           "excerpt": "Array cell S-08\t3.1\tmm",
@@ -294,7 +294,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 10",
           "excerpt": "Array cell S-09\t3.3\tmm",
@@ -328,7 +328,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 11",
           "excerpt": "Array cell S-10\t3.5\tmm",
@@ -362,7 +362,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 12",
           "excerpt": "Array cell S-11\t3.7\tmm",
@@ -396,7 +396,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 13",
           "excerpt": "Array cell S-12\t3.9\tmm",
@@ -430,7 +430,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 14",
           "excerpt": "Array cell S-13\t4.1\tmm",
@@ -464,7 +464,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 15",
           "excerpt": "Array cell S-14\t4.3\tmm",
@@ -498,7 +498,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 16",
           "excerpt": "Array cell S-15\t4.5\tmm",
@@ -532,7 +532,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 17",
           "excerpt": "Array cell S-16\t4.7\tmm",
@@ -566,7 +566,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 18",
           "excerpt": "Array cell S-17\t4.9\tmm",
@@ -600,7 +600,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 19",
           "excerpt": "Array cell S-18\t5.1\tmm",
@@ -634,7 +634,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 20",
           "excerpt": "Array cell S-19\t5.3\tmm",
@@ -668,7 +668,7 @@
               "Sample Lab"
             ],
             "year": 2025,
-            "path": "twenty.tsv"
+            "path": "twenty.txt"
           },
           "locator": "line 21",
           "excerpt": "Array cell S-20\t5.5\tmm",
