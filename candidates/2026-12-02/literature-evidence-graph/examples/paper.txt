@@ -1,0 +1,2 @@
+Sample A was measured on probe B.
+Probe B was calibrated using standard C.

@@ -1,0 +1,17 @@
+{
+  "case_id": "example-pdf",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "sections",
+      "text_blocks",
+      "tables",
+      "figures",
+      "formulas",
+      "evidence",
+      "coverage",
+      "uncertainties"
+    ]
+  }
+}

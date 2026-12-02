@@ -1,0 +1,34 @@
+{
+  "records": [
+    {
+      "subject": "Specimen A",
+      "predicate": "increases",
+      "object": "mass by 2.0 g",
+      "statement": "Specimen A gained 2.0 g after immersion for 1 h.",
+      "conditions": {"immersion_time": "1 h", "comparison": "before immersion"},
+      "atomicity": {"decision": "split_from_source", "basis": "The statement captures the mass result."},
+      "evidence": [{
+        "excerpt": "After immersion for 1 h, specimen A gained 2.0 g",
+        "locator": "line 3, first clause",
+        "support": "direct",
+        "source": {"title": "Immersion notes (synthetic example)", "authors": ["Sample Lab"], "year": 2026, "path": "paper.txt"}
+      }],
+      "confidence": {"level": "direct", "basis": "The source explicitly reports the mass change and duration."}
+    },
+    {
+      "subject": "Specimen A width",
+      "predicate": "not_different_from",
+      "object": "pre-immersion width at the reported significance criterion",
+      "statement": "No statistically significant change in specimen A width was detected after immersion for 1 h.",
+      "conditions": {"immersion_time": "1 h", "comparison": "before immersion"},
+      "atomicity": {"decision": "split_from_source", "basis": "The width test is a separate outcome from the mass change."},
+      "evidence": [{
+        "excerpt": "After immersion for 1 h, specimen A gained 2.0 g; no statistically significant change in specimen width was detected.",
+        "locator": "line 3, result sentence",
+        "support": "direct",
+        "source": {"title": "Immersion notes (synthetic example)", "authors": ["Sample Lab"], "year": 2026, "path": "paper.txt"}
+      }],
+      "confidence": {"level": "direct", "basis": "The source explicitly reports the absence of a statistically significant width change."}
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "example-specimen",
+  "output_contract": {
+    "properties": {
+      "nanopublications": {"type": "array"},
+      "evidence": {"type": "array"},
+      "coverage": {"type": "object"},
+      "deliverable": {"type": "object"}
+    }
+  }
+}
