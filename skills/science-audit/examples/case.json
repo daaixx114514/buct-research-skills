@@ -1,0 +1,6 @@
+{
+  "case_id": "example-only",
+  "output_contract": {"type":"object","required":["case_id","status","groups","sources","uncertainty","changes","figure","sql_check"],"properties":{"groups":{"type":"array"},"sql_check":{"type":"boolean"}}},
+  "dictionary":{"id":"one observation per id, preserve leading zeros","arm":"nominal group","readout":"mg/L; NA is missing, 0 is valid"},
+  "task":"Example only. Keep first identical copy per ID. Retain missing in cleaned file. Compute group means and sample SD and compare with SQL."
+}
