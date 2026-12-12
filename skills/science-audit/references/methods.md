@@ -23,7 +23,7 @@ if not qc["match"]: raise ValueError("Check denominators and keys")
 - `read(path,sep=",",encoding="utf-8-sig",header=True,names=None)` 严格读入单字符分隔表，保留字符串、前导零和缺失码。无表头时设 header=False 并按字典传 names。对行宽异常、空行、编码失败先定位原行，保留拒收清单及原因再继续。Excel 用 pandas.read_excel 指定 sheet_name，原始层保留字符串，核对合并表头和单位行。profile 里的 finite 仅描述可转换数，不能据此将 ID 当测量值。
 - `r.numeric` 按去空白后的字面值匹配缺失码，非法数默认报错并记原值。仅在允许时 strict=False 转空并单列计数。需转换带单位文本时先做格式核验。`r.edit(d,mask,col,new,rule,action)` 使用同索引布尔掩码。replace 原位替换，flag 仅标注，exclude 需接回 `d=r.edit(...)`。changes.json 的 rid 对应 raw_records.csv 的 _rid，记录 action、field、before、after、rule。原始文本与数值类型转换另见 raw 和 steps。列名与保留字段冲突时先建可逆映射。
 - `fences` 按组计算线性插值四分位数，严格小于 Q1−k·IQR 或大于 Q3+k·IQR 标记，默认不删除。说明阈值、命中行与例数、各列重叠和唯一行并集。IQR=0、小样本、偏态、混合总体要单独解释。按题要求改用物理边界、MAD 或 z 分数，披露 ddof、阈值、零尺度处理。对有争议的异常、重复和缺失比较主分析与替代方案的 n、估计值变化及结论方向。禁止把合法零值统一作缺失。
-- `ratio(d[a],d[b])` 返回商与无效掩码，分母零、缺失、无穷单列原因。分组比例区分总和之比与个体比值均值。`summarize` 按列排除缺失，保留缺失组，样本 SD 使用 n−1，n<2 时 SD 未定义。`check_summary` 对每组每指标另用 SQLite 核算总数、有效数、缺失数、均值、最小、最大，容差 rtol=1e-10、atol=1e-12。另抽一组按原始行号重算 SD、分位数等其余关键量。单独列出题目指定但未出现的类别。
+- `ratio(d[a],d[b])` 返回商与无效掩码，分母零、缺失、无穷单列原因。分组比例区分总和之比与个体比值均值。`summarize` 按列排除缺失，保留缺失组，样本 SD 使用 n−1，n<2 时 SD 未定义。`check_summary` 对每组每指标另用 SQLite 核算总数、有效数、缺失数、均值、最小、最大、样本标准差、中位数和上下四分位数，容差 rtol=1e-10、atol=1e-12。样本标准差由标准库独立复算，分位数由排序后线性插值得到。另抽样核对源行和分母。单独列出题目指定但未出现的类别。
 
 ## 真实数据库与跨源校验
 

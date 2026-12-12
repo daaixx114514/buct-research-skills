@@ -1,0 +1,74 @@
+{
+  "input": "input.csv",
+  "title": "Concentration by arm · demonstration",
+  "keys": [
+    "id"
+  ],
+  "groups": [
+    "arm"
+  ],
+  "values": [
+    "readout"
+  ],
+  "numeric": {
+    "readout": {
+      "missing": [
+        "NA"
+      ],
+      "min": 0
+    }
+  },
+  "units": {
+    "readout": "mg/L"
+  },
+  "drop_identical": true,
+  "duplicate_reason": "case.json task: retain first identical copy per id",
+  "limits": [
+    "Single small sample. Descriptive results only. Missing readout excluded from numeric summaries."
+  ],
+  "plot": {
+    "kind": "interval",
+    "y": "readout"
+  },
+  "bindings": {
+    "case_id": {
+      "$ref": "case_id"
+    },
+    "status": {
+      "$ref": "status"
+    },
+    "groups": {
+      "$ref": "summary"
+    },
+    "sources": {
+      "$ref": "sources"
+    },
+    "uncertainty": {
+      "$ref": "uncertainty"
+    },
+    "changes": {
+      "$ref": "changes"
+    },
+    "figure": {
+      "$ref": "figure"
+    },
+    "sql_check": {
+      "$ref": "checks.match"
+    }
+  },
+  "required": [
+    "case_id",
+    "status",
+    "groups",
+    "sources",
+    "uncertainty",
+    "changes",
+    "figure",
+    "sql_check"
+  ],
+  "artifacts": [
+    "figure.png",
+    "figure.svg",
+    "plot_data.csv"
+  ]
+}

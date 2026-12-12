@@ -8,7 +8,7 @@ from importlib import metadata
 import numpy as np
 import pandas as pd
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 def plain(x):
     if isinstance(x, pd.DataFrame): return plain(x.to_dict("records"))
     if isinstance(x, pd.Series): return plain(x.to_dict())
@@ -145,10 +145,29 @@ def ratio(numer,denom):
     bad=bad|~np.isfinite(y)
     return y.mask(bad),bad
 
+def _stat(kind):
+    """SQLite aggregate, independent of pandas quantile and std implementations."""
+    import statistics
+    class Metric:
+        def __init__(self): self.v=[]
+        def step(self,v):
+            if v is not None:self.v.append(float(v))
+        def finalize(self):
+            if not self.v:return None
+            if kind=="sd":return statistics.stdev(self.v) if len(self.v)>1 else None
+            if kind=="avg":return statistics.fmean(self.v)
+            x=sorted(self.v)
+            h=(len(x)-1)*kind
+            a,b=math.floor(h),math.ceil(h)
+            return x[a]+(x[b]-x[a])*(h-a)
+    return Metric
+
 def check_summary(d,groups,values,stats):
     """Independent SQL reaggregation of cleaned values. Fail on omitted groups or changed denominators."""
     if not values or len(set(groups+values))!=len(groups+values): raise ValueError("Check dimensions")
     with closing(sqlite3.connect(":memory:")) as db:
+        for name,kind in [("stdev_s","sd"),("p25",.25),("p50",.5),("p75",.75),("ref_mean","avg")]:
+            db.create_aggregate(name,1,_stat(kind))
         keys=["g"+str(i) for i in range(len(groups))]
         table=d[groups+values].copy()
         table.columns=keys+["v"+str(i) for i in range(len(values))]
@@ -157,20 +176,23 @@ def check_summary(d,groups,values,stats):
         suffix=" GROUP BY "+",".join(keys) if keys else ""
         rows=[]
         for i,col in enumerate(values):
-            sql=f"SELECT {prefix} COUNT(*),COUNT(v{i}),AVG(v{i}),MIN(v{i}),MAX(v{i}) FROM obs"+suffix
+            sql=f"SELECT {prefix} COUNT(*),COUNT(v{i}),ref_mean(v{i}),MIN(v{i}),MAX(v{i}),stdev_s(v{i}),p25(v{i}),p50(v{i}),p75(v{i}) FROM obs"+suffix
             for rec in db.execute(sql):
-                n,valid,avg,low,high=rec[len(keys):]
+                n,valid,avg,low,high,sd,q1,median,q3=rec[len(keys):]
                 rows.append(dict(zip(groups,rec),metric=col,rows=n,n=valid,missing=n-valid,
-                                 mean=avg,minimum=low,maximum=high))
+                                 mean=avg,minimum=low,maximum=high,sd=sd,q1=q1,median=median,q3=q3))
     ref=pd.DataFrame(rows)
     keys=groups+["metric"]
-    fields=["rows","n","missing","mean","minimum","maximum"]
+    fields=["rows","n","missing","mean","minimum","maximum","sd","median","q1","q3"]
+    absent=[c for c in keys+fields if c not in stats]
+    if absent or stats.duplicated(keys).any():
+        return dict(match=False,checked=0,differences=[{"missing_fields":absent,"reason":"missing columns or duplicate key"}])
     both=ref.merge(stats[keys+fields],on=keys,how="outer",validate="1:1",indicator=True,suffixes=("_sql","_reported"))
     bad=both["_merge"].ne("both")
     for field in fields:
         left,right=(both[field+"_"+s].astype(float) for s in ["sql","reported"])
         bad|=~np.isclose(left,right,rtol=1e-10,atol=1e-12,equal_nan=True)
-    return dict(match=not bad.any(),checked=len(both),differences=both.loc[bad].to_dict("records"))
+    return dict(match=not bad.any(),checked=len(both),fields=fields,differences=both.loc[bad].to_dict("records"))
 
 class Run:
     def __init__(self,root,output,recipe):
@@ -248,6 +270,7 @@ class Run:
             raise
 
     def begin(self,df,source):
+        if self.raw is not None:raise ValueError("Use one Run per observation table")
         if df.empty or not df.columns.is_unique or "_rid" in df: raise ValueError("Need nonempty frame, unique fields and free _rid")
         data=df.copy().reset_index(drop=True)
         data.insert(0,"_rid",np.arange(1,len(data)+1))
@@ -258,6 +281,7 @@ class Run:
         return data
 
     def edit(self,d,mask,col,new,rule,action="replace"):
+        if col=="_rid" or not rule.strip(): raise ValueError("Protected ID or missing reason")
         if not mask.index.equals(d.index) or mask.isna().any(): raise ValueError("Unresolved or misaligned mask")
         sel=d.loc[mask]
         if action=="replace":
@@ -286,22 +310,63 @@ class Run:
             self.edit(d,bad,col,None,"invalid or nonfinite numeric","flag")
             if strict: raise ValueError(f"{col}: inspect invalid values in changes.json")
             self.edit(d,bad,col,np.nan,"explicit invalid-to-null policy")
-        d[col]=x.mask(bad)
+        target=x.mask(bad)
+        for rid,a,b in zip(d["_rid"],d[col],target):
+            if plain(a) is not None:
+                self.changes.append(dict(rid=rid,action="cast",field=col,before=a,after=b,rule="numeric float64"))
+        d[col]=target
+        self.json("changes.json",self.changes)
         self.event("cast",field=col,datatype="float64",missing=int(null.sum()),invalid=int(bad.sum()))
         return d
+
+    def reconcile(self,d):
+        """Replay from the immutable source by data-record ID. Check old and new values."""
+        if self.raw is None:raise ValueError("begin() required")
+        def same(a,b):
+            a,b=plain(a),plain(b)
+            if isinstance(a,bool)!=isinstance(b,bool):return False
+            return a==b
+        expected={row["_rid"]:row for row in self.raw.to_dict("records")}
+        failures=[]
+        for j,c in enumerate(self.changes):
+            rid=c["rid"];col=c["field"];kind=c["action"]
+            if rid not in expected:raise ValueError("Unknown or already excluded record "+str(rid))
+            row=expected[rid]
+            if col is not None and not same(row[col],c["before"]):
+                failures.append(dict(rid=rid,field=col,event=j,expected=row[col],actual=c["before"]))
+            if kind=="exclude":del expected[rid]
+            elif kind in ("cast","replace"):row[col]=c["after"]
+            elif kind!="flag":raise ValueError(kind)
+        if not d.columns.is_unique or set(d)!=set(self.raw):
+            raise ValueError("Original fields only. Join or derive in a separate analysis table")
+        if not d["_rid"].is_unique or set(d["_rid"])!=set(expected):raise ValueError("Row accounting failed")
+        for row in d.to_dict("records"):
+            rid=row["_rid"]
+            for col,v in expected[rid].items():
+                if not same(v,row[col]):failures.append(dict(rid=rid,field=col,expected=v,actual=row[col]))
+        self.json("reconciliation.json",dict(match=not failures,records=len(expected),cells=len(expected)*(len(d.columns)-1),
+                                             events=len(self.changes),differences=failures))
+        if failures:raise ValueError("Unlogged edits detected: "+str(failures[:3]))
+        return True
 
     def clean(self,d):
         if d.empty: raise ValueError("No observations after cleaning")
         removed={c["rid"] for c in self.changes if c["action"]=="exclude"}
         if d._rid.duplicated().any() or set(d._rid)!=set(self.raw._rid)-removed:
             raise ValueError("Row accounting failed, check exclusions or join cardinality")
+        self.reconcile(d)
         self.table("clean.csv",d)
+        self._clean=d
+        self._clean_hash=digest(self.out/"clean.csv")
         self.table("profile_after.csv",profile(d.drop(columns="_rid")))
         self.json("changes.json",self.changes)
         self.event("row_balance",raw=len(self.raw),excluded=len(removed),retained=len(d))
         return d
 
     def finish(self,result,required,artifacts):
+        if hasattr(self,"_clean"):
+            self.reconcile(self._clean)
+            if self._clean_hash!=digest(self.out/"clean.csv"):raise ValueError("Clean table changed after reconciliation")
         if result.get("case_id")!=self.id: raise ValueError("case_id mismatch")
         missing=[k for k in required if k not in result]
         if missing: raise ValueError(f"Missing contract fields {missing}")

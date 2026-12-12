@@ -1,42 +1,61 @@
-# 科研数据复核与分析 · 1.0.0
+# 科研多步骤数据分析 · 2.0
 
 ## 好任务
 
-科研人员在报告里看到“均值上升”时，需要知道重复测量算了几次、缺失是否进了分母、数据库筛选和绘图是否用了同一批观测。即使两个文件行数和唯一取值都相同，重复次数也可能不同。这个 Skill 把原始观测、清洗决定、分组统计、数据库结果和报告数字关联起来，供组会复核和更新数据后重算。
+清洗时把一个观测从 2 误写成 200，之后所有均值、图和报告都可能相互吻合。此时对清洗表再求一次均值无法发现问题。另一个常见错误是分母正确、图中误差线取错。这个 Skill 面向能取得原始表格、字段字典或本地 SQLite 的科研复核，分别回答三件事。
+
+1. 每条纳入记录能否由原值和已批准规则重建？
+2. 每个组、每个指标的统计值是否可由另一套算法复算？
+3. 图文、实际查询、结构化结果和可运行代码能否一起交回？
+
+主要场景是有明确约束的矩形科研数据。重复测量设计、领域单位、因果识别和实际研究问题由任务与字典决定。
 
 ## 好作品
 
-入口为 [SKILL.md](SKILL.md)，详细字段、算法和决策条件见 [方法说明](references/methods.md)。Agent 先读每例任务、字段字典、输出合同与原件，在工作目录编写对应的分析配方，调用 [audit.py](scripts/audit.py)。同一份配方生成表格、图、报告和结构化结果。可直接要求 Agent “按照本目录 SKILL.md 分析输入目录，逐条满足给定合同，保存能复跑的代码与证据”。
+入口为 [SKILL.md](SKILL.md)。读完任务和原始材料，按 [计划接口](references/plan.md) 填写一份计划。标准任务可直接执行，特殊任务用 [底层接口与统计决策](references/methods.md) 扩展。无需联网取数。
 
-核心采用 Python 3.10+、NumPy 1.24+、pandas 2.0+ 和内置 SQLite。示例作图用 Matplotlib 3.7+，标准模式校验可用 jsonschema 4，按需用 SciPy、scikit-learn、openpyxl。优先用已有环境。缺包且环境允许时，在独立虚拟环境运行下列命令。脚本和微型输入均为本作品编写，示例为合成数据，无需联网取数据。
+| 文件 | 实际工作 |
+|---|---|
+| scripts/audit.py | 只读检查原库、快照、变更重放、逐字段核销、缺失与离群诊断、多重集比较、输出合同和哈希检查 |
+| scripts/flow.py | 读取计划，按同一组计算对象生成统计表、真实查询、图元数据、图、报告和按字段绑定的 JSON |
+| scripts/analysis.py、scripts/infer.py | 运行显式选择的检验、效应估计、相关、回归、降维与按折对照，报告入选和排除的记录 |
+| examples/ | 合成示例的字典、CSV、计划及手写配方案例 |
+| scripts/regression.py、selftest.py、integration.py、transfer.py | 故障对照、边界测试、端到端测试与本机数据迁移复跑 |
+
+**最小示例**。Python 3.10+。在本目录使用已有依赖，或在允许安装的隔离环境中执行以下命令。前三个包足以运行最小示例，其他包用于扩展分析和完整模式校验。
 
 ```sh
-python -m pip install "numpy>=1.24" "pandas>=2" "matplotlib>=3.7" "jsonschema>=4"
-python -B scripts/selftest.py
-python -B scripts/audit.py inspect examples inventory.json
-python -B examples/demo.py examples demo-out
+python -m pip install "numpy>=1.24" "pandas>=2" "matplotlib>=3.7"
+python -m pip install scipy statsmodels scikit-learn jsonschema
+python -B scripts/flow.py examples examples/plan.json demo-out
 python -B scripts/audit.py verify demo-out
 python -B demo-out/run_case.py examples replay-out
 ```
 
-**最小调用示例，仅演示接口。** [输入表](examples/input.csv) 的 id 是含前导零的样本键，arm 是分组，readout 为 mg/L。按 [示例字典](examples/case.json) 保留同一 ID 完全相同记录的首条，NA 不参与数值统计，零参与。7 条原始记录中排除 1 条重复，清洗表留 6 条。A 组 2/3 条有效，均值 1.000、样本 SD 1.414 mg/L。B 组 3/3 条有效，均值 6.000、样本 SD 2.000 mg/L。示例 SQL 从清洗表独立聚合，正式输入含数据库时直接查询原库。
+示例输入 7 行，按给定 ID 与完全重复规则保留 6 行。A 组 2/3 个有效观测，均值 1.000、样本标准差 1.414 mg/L；B 组 3/3 有效，均值 6.000、样本标准差 2.000 mg/L。示例只做描述统计。raw/、raw_records.csv 和 changes.json 保留原件、稳定行号和修改依据。reconciliation.json 核对清洗结果。statistics.csv、aggregate_check.json 与 sensitivity.json 给出统计复核和标记影响。plot_data.csv 的 rid 对应原始观测。figure.png、figure.svg、report.md、facts.json 和 result.json 可沿同一行号复查。提供真实数据库时另存 .sql、绑定参数、完整结果与差异。
 
-| 复核问题 | 运行后查看 | 判据 |
-|---|---|---|
-| 原值在哪，发生了什么 | raw/、raw_records.csv、rules.json、changes.json、steps.json | 每个更改可回到记录号，保留与排除行数守恒 |
-| 分母与量纲是否正确 | clean.csv、profile_before.csv、profile_after.csv、statistics.csv、sql.csv、diff.json | 区分总数和有效数，同口径结果一致或解释差异 |
-| 图、文、数是否吻合 | plot.png、report.md、result.json | 各组点数、单位、统计值、误差定义和引用一致 |
-| 能否复跑 | run_case.py、audit.py、crosscheck.sql、versions.json、sha256.json | 文件完整，重新计算业务字段一致 |
-
-表中为示例文件名。实际交付遵守原始案例合同。使用场景为可在内存处理的科研表格和本地 SQLite。大型分区数据、远程数据库和专门仪器格式需另写读取适配。输入不完整时保留可计算项，区分缺材料、证据不足、执行错误。检查 steps.json 和失败步骤，修复后换空目录复跑。复跑需同版原始材料。哈希校验仅证明文件内容一致，另需审查分析口径与科学解释。
+内存 SQLite 以独立聚合函数计算样本标准差和线性插值四分位数。与 pandas 结果按分组键外连接，核对缺组和十项统计。图上散点、样本量及均值误差线端点由实际绘图对象回读。分组回归交叉验证明确阻止同一聚类跨折，同一拆分下计算简单基线。不能用预测性能代替因果证据。
 
 ## 好效果
 
-在同一组可手算输入上做局部对照，方法及断言见 [selftest.py](scripts/selftest.py)。
+**版本对照**。用同一组 7 行合成观测逐项注入 9 种故障。初版与新版均通过两项正常对照，包括正常录入和有依据的数值更改。以下为本地检出数。
 
-- 将 0、2、缺失直接补零求均值得 0.666667。按字典统计有效观测得到 1，缺失仍可追踪。
-- 两张表分别为 [1,1,2] 和 [1,2,2]。行数与去重集合检查均通过，多重集核验分别检出一条多出的 1 和 2。
-- 故意把有效 n 从 2 改成 3，或移除全缺失组，SQL 复算均检出差异。更改清洗文件后，清单核验能定位被改文件。
-- 固定种子生成 150、178、1030 和 10000 行数据，分别对总体及分组计算做双路核算。拒绝空表、重名列、行宽异常、无效编码与非法数，检查缺库、只读限制、除零和缺少交付文件。
+| 故障 | 1.0 | 2.0 |
+|---|---:|---:|
+| 错误分母、均值、最大值和整组遗漏 | 4/4 | 4/4 |
+| 样本 SD、中位数、上下四分位数被更改 | 0/4 | 4/4 |
+| 未登记的 2 改为 200 | 0/1 | 1/1 |
+| 合计 | 4/9 | 9/9 |
 
-以上为功能自测。平台正式案例的质量、用时及相对基础 Agent 的增益由平台对照运行测量。维护时，在本目录修订代码、规则与版本号，运行自测及示例复跑，新增数据格式时补充包含异常值和手算期望的回归测试。
+```sh
+python -B scripts/regression.py
+python -B scripts/selftest.py
+python -B scripts/integration.py
+python -B scripts/transfer.py transfer-out
+```
+
+将 [1.0 固定版本](https://github.com/daaixx114514/buct-research-skills/tree/b0e0b77515f6579361170fe2fe8e2207110b5427/skills/science-audit) 的 scripts 目录作为 regression.py 的额外参数即可复跑旧版对照。每次选新输出目录，检查运行日志、依赖版本和首个差异。更新算法时同步更新规则、计划和负例断言。
+
+**跨源和迁移检查**。180 行合成观测运行 10 种方法，SQLite 中仅更改一条记录后，差异表定位到该条记录。查询不存在的表时保留统计结果并报告部分完成。另用本机 scikit-learn 自带 Iris（150 行）和 Wine（178 行）测试，分别复核 12、39 个组与指标组合。两例的清洗表、统计表、绘图底表、逐折预测及结果 JSON 都与复跑逐字节相同。本地数据库为样例表的副本，用于验证查询和跨源故障识别。
+
+以上测试衡量代码行为。正式案例和基础 Agent 的质量、用时对照由平台完成。自测不代表正式分数。日志重放能发现未经登记的更改，无法自动判断一条已登记规则是否符合科学语义。请依据原字典审查。恒定目标、不可用分析字段、缺失数据库等情况应保留错误和可用结果。若合同不允许空字段，查看 contract_failure.json 后按实际合同恢复。
