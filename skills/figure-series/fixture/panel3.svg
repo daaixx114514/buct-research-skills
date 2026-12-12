@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="158" viewBox="0 0 520 158">
+<rect width="520" height="158" fill="#fff"/>
+<g font-family="Arial, sans-serif" text-anchor="middle" font-size="18">
+<circle id="specimen" cx="96" cy="49" r="28" fill="#d0aaaa"/>
+<path id="transfer" d="M147 49H333M319 39L333 49L319 59" stroke="#2c4058" stroke-width="3" fill="none"/>
+<rect id="detector" x="375" y="22" width="92" height="54" rx="6" fill="#fff" stroke="#f80" stroke-width="3"/>
+<text id="left" x="95" y="113">Sample 3</text>
+<text id="right" x="422" y="113">Detctor</text>
+</g></svg>

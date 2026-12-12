@@ -1,0 +1,62 @@
+{
+  "figures": [
+    {
+      "name": "bilingual.svg",
+      "input": "panel1.svg",
+      "labels": [
+        {
+          "id": "left",
+          "before": "Sample 1",
+          "lines": [
+            "样本 1（25 °C）",
+            "Sample 1 (25 °C)"
+          ],
+          "font-family": "Microsoft YaHei, Noto Sans CJK SC, sans-serif",
+          "y": 106,
+          "slot": [
+            4,
+            84,
+            190,
+            156
+          ],
+          "languages": [
+            "zh",
+            "en"
+          ],
+          "min_size": 11,
+          "max_size": 19
+        },
+        {
+          "id": "right",
+          "before": "Detctor",
+          "lines": [
+            "荧光检测器（λ = 510 nm）",
+            "Fluorescence detector (λ = 510 nm)"
+          ],
+          "font-family": "Microsoft YaHei, Noto Sans CJK SC, sans-serif",
+          "y": 106,
+          "slot": [
+            323,
+            84,
+            519,
+            156
+          ],
+          "languages": [
+            "zh",
+            "en"
+          ],
+          "min_size": 11,
+          "max_size": 19
+        }
+      ],
+      "protected": [
+        [
+          0,
+          0,
+          520,
+          82
+        ]
+      ]
+    }
+  ]
+}

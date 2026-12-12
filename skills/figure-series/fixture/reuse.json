@@ -1,0 +1,188 @@
+{
+  "styles": {
+    "sample": {
+      "fill": "#147373"
+    },
+    "readout": {
+      "stroke": "#bc521e",
+      "stroke-width": 3
+    }
+  },
+  "figures": [
+    {
+      "name": "unified1.svg",
+      "input": "panel1.svg",
+      "apply": {
+        "specimen": "sample",
+        "detector": "readout"
+      },
+      "assets": {
+        "sample": [
+          "specimen"
+        ],
+        "readout": [
+          "detector"
+        ]
+      },
+      "counts": {
+        "sample": 1,
+        "readout": 1
+      },
+      "labels": [
+        {
+          "id": "right",
+          "before": "Detctor",
+          "lines": [
+            "Detector"
+          ]
+        }
+      ],
+      "regions": [
+        [
+          63,
+          17,
+          129,
+          81
+        ],
+        [
+          370,
+          15,
+          472,
+          83
+        ],
+        [
+          350,
+          88,
+          490,
+          128
+        ]
+      ],
+      "protected": [
+        [
+          144,
+          30,
+          340,
+          70
+        ]
+      ]
+    },
+    {
+      "name": "unified2.svg",
+      "input": "panel2.svg",
+      "apply": {
+        "specimen": "sample",
+        "detector": "readout"
+      },
+      "assets": {
+        "sample": [
+          "specimen"
+        ],
+        "readout": [
+          "detector"
+        ]
+      },
+      "counts": {
+        "sample": 1,
+        "readout": 1
+      },
+      "labels": [
+        {
+          "id": "right",
+          "before": "Detctor",
+          "lines": [
+            "Detector"
+          ]
+        }
+      ],
+      "regions": [
+        [
+          63,
+          17,
+          129,
+          81
+        ],
+        [
+          370,
+          15,
+          472,
+          83
+        ],
+        [
+          350,
+          88,
+          490,
+          128
+        ]
+      ],
+      "protected": [
+        [
+          144,
+          30,
+          340,
+          70
+        ]
+      ]
+    },
+    {
+      "name": "unified3.svg",
+      "input": "panel3.svg",
+      "apply": {
+        "specimen": "sample",
+        "detector": "readout"
+      },
+      "assets": {
+        "sample": [
+          "specimen"
+        ],
+        "readout": [
+          "detector"
+        ]
+      },
+      "counts": {
+        "sample": 1,
+        "readout": 1
+      },
+      "labels": [
+        {
+          "id": "right",
+          "before": "Detctor",
+          "lines": [
+            "Detector"
+          ]
+        }
+      ],
+      "regions": [
+        [
+          63,
+          17,
+          129,
+          81
+        ],
+        [
+          370,
+          15,
+          472,
+          83
+        ],
+        [
+          350,
+          88,
+          490,
+          128
+        ]
+      ],
+      "protected": [
+        [
+          144,
+          30,
+          340,
+          70
+        ]
+      ]
+    }
+  ],
+  "fixed_shape_roles": [
+    "sample",
+    "readout"
+  ]
+}
