@@ -1,0 +1,15 @@
+sample,phase,signal
+A01,Before,2.3
+A02,Before,3.1
+A03,Before,4.5
+A04,Before,2.9
+A05,Before,5.9
+A06,Before,4.1
+A07,Before,NA
+A06,After,3.6
+A05,After,6.5
+A04,After,3.8
+A03,After,5.6
+A02,After,3.5
+A01,After,3.8
+A07,After,5.6

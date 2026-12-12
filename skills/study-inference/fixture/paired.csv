@@ -1,0 +1,17 @@
+specimen,visit,value
+01,pre,1
+02,pre,2
+03,pre,3
+04,pre,4
+05,pre,5
+06,pre,6
+07,pre,7
+08,pre,NA
+06,post,8
+05,post,6
+04,post,9
+03,post,5
+02,post,6
+01,post,4
+07,post,NA
+08,post,14

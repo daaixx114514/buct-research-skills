@@ -1,0 +1,35 @@
+{
+  "id": "specimen",
+  "group": "visit",
+  "value": "value",
+  "endpoint": "response",
+  "unit": "mV",
+  "levels": [
+    "A",
+    "B",
+    "C"
+  ],
+  "contrasts": [
+    [
+      "B",
+      "A"
+    ],
+    [
+      "C",
+      "A"
+    ],
+    [
+      "B",
+      "C"
+    ]
+  ],
+  "design": "independent",
+  "seed": 401,
+  "missing": [
+    "NA",
+    ""
+  ],
+  "correction": "holm",
+  "ordinary_anova": true,
+  "equal_variance_justification": "Synthetic groups use the same spread by design"
+}

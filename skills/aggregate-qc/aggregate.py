@@ -23,7 +23,12 @@ def clean(rows,cfg):
         spec=cfg["metrics"].get(row[m]);x=norm(row[v]);unit=norm(row[u]);bad=None
         if spec and unit not in spec["units"]:log(i,u,raw[u],None,"unknown or absent unit")
         if not spec:bad="unknown metric"
-        elif x in spec.get("missing",cfg.get("missing",[""])):bad="missing:"+x
+        elif x in spec.get("missing",cfg.get("missing",[""])):
+            bad="missing:"+x
+            if unit in spec["units"]:
+                row[u]=spec["canonical"]
+                if row[u]!=raw[u]:log(i,u,raw[u],row[u],"unit mapping for absent value")
+            else:bad="unknown unit with missing value:"+unit
         elif unit not in spec["units"]:bad="unknown unit:"+unit
         else:
             if spec.get("decimal_comma"):x=x.replace(",",".")

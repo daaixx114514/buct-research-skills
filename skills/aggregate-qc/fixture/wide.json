@@ -1,0 +1,6 @@
+{"metric":"metric","unit":"unit","value":"value","key":["id","measured_at","metric"],
+ "casefold":["id"],"timestamps":{"measured_at":"%Y-%m-%dT%H:%M:%S%z"},
+ "wide":{"mass_mg":{"metric":"mass","unit":"mg"},"signal_mV":{"metric":"signal","unit":"mV"}},
+ "missing":["ND","<LOD",""],"missing_kinds":{"ND":"not measured","<LOD":"left censored","":"not entered"},
+ "missing_action":"retain","collapse_identical":true,
+ "metrics":{"mass":{"canonical":"g","units":{"mg":["0.001","0"]},"min":0},"signal":{"canonical":"mV","units":{"mV":[1,0]}}}}

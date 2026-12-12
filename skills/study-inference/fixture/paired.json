@@ -1,0 +1,1 @@
+{"id":"specimen","group":"visit","value":"value","endpoint":"response","unit":"mV","levels":["pre","post"],"contrasts":[["post","pre"]],"design":"paired","seed":401,"missing":["NA",""]}
