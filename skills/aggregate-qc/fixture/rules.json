@@ -1,0 +1,1 @@
+{"key":["id","metric"],"metric":"metric","unit":"unit","value":"value","missing":["NA"],"missing_action":"retain","collapse_identical":true,"metrics":{"m":{"canonical":"g","units":{"mg":["0.001","0"],"g":["1","0"]},"min":"0"}}}

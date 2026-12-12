@@ -1,0 +1,30 @@
+{
+  "figures": [
+    {
+      "name": "bilingual.svg",
+      "input": "panel1.svg",
+      "labels": [
+        {
+          "id": "left",
+          "before": "Sample 1",
+          "lines": [
+            "样本 1",
+            "Sample 1"
+          ],
+          "font-family": "Microsoft YaHei, Noto Sans CJK SC, sans-serif",
+          "y": 106
+        },
+        {
+          "id": "right",
+          "before": "Detctor",
+          "lines": [
+            "检测器",
+            "Detector"
+          ],
+          "font-family": "Microsoft YaHei, Noto Sans CJK SC, sans-serif",
+          "y": 106
+        }
+      ]
+    }
+  ]
+}
