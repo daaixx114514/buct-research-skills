@@ -1,21 +1,32 @@
-# 论文转学术 PPT · 2.0
+# 论文转学术汇报 · Paper Talk 4.0
 
 ## 好任务
 
-从论文到组会汇报，最常见的失真是结论离开了对照、单位和适用条件。用原文页内定位、讲稿和可编辑图文共同约束汇报，适用于给定论文、模板和演讲任务，不能凭摘要重构未见原图。
+汇报结果页常把一张原图改成一句话，或把两列读数归纳成一个差值。图还在，灰线和绿线却可能被说反。表格数字都在，导出后两组数据仍可能互换。这些错误会改变听众对论文贡献的判断。报告人需要一份能讲、能改，也能从结论查到原图和数字位置的演示稿。
 
 ## 好作品
 
-source.py 提取实际页面与坐标，deck.py 将证据计划绑定到版式和备注，compare_decks.py 复核迭代差异。Python 3.10+，依赖可用 `python -m pip install python-pptx lxml Pillow PyMuPDF` 安装。运行 `python example_deck.py demo` 可生成两页合成示例及编辑前后版本。执行 `python deck.py render demo/revised.pptx demo/render` 用 LibreOffice 渲染，其他 Office 渲染器路径见 slides.md。 可用 `python source.py demo/render/revised.pdf demo/index` 复查页定位接口。
+从 [SKILL.md](SKILL.md) 进入，按案例自己的论文、补充材料、时间、听众、母版和输出要求制作。Agent 负责判断关键比较、准确读图、组织主线、安排讲稿和复核渲染。脚本保存原图与段落定位，按真实母版生成可编辑文件，从生成结果和导出页回查预先指定的条件。
 
-使用时将本目录完整挂载为 /skills/weekly-skill，按 SKILL.md 从原始任务和材料运行。contract.py 用于盘点输入、回读最终结果并生成哈希清单。下述自测从本目录执行，示例均为自建的接口演示，正式运行须使用实际案例。更换数据或版式后，应先更新映射并复跑回归示例，再检查实际输出。
+数字可定位到 PDF 块内原词和矩形坐标。对同单位差值、百分点、比值与相对变化，脚本按十进制复算后核对全文框或指定表格单元格。读图时把图例、变量与判断依据分开登记，用其生成预期的整句。回读时核对所指对象和导出页的对应区域，避免一个正确数字在别处出现就掩盖错位。原图单独嵌入，文字、表格、备注均可独立修改。未授权重建的起始稿应按原对象局部编辑。
 
-在 example_deck.py 的 demo 目录上执行 python example_source.py demo，生成合成两页来源和页级计划。重验命令为 python evidence.py demo/example.pdf demo/talk.pptx demo/evidence.json demo/proof.json。该检查器依据声明的锚点核对 PDF 文字、差值推导、讲稿限定语和图表缓存。无法自行确认整段意译的语义。
+### 最小示例
+
+在本目录运行，demo 为新目录。
+
+```sh
+python -B demo.py demo
+python -B story.py words demo/synthetic.pdf 1 1
+python -B story.py verify demo/plan.json demo/output/talk.pptx demo/output
+python -B story.py summary demo/output/evidence-map.json demo/notes.md
+```
+
+示例为两页合成材料，A、B 各一次读数，分别为 2 和 4 mV。第二页用原生表格展示并复算差值 2 mV，讲稿说明不能判断精密度。未导出时程序会提示。按 [GUIDE.md](GUIDE.md) 使用 LibreOffice 或 Windows PowerPoint 导出真实 PDF 并重跑 verify。依赖为 Python 3.10+、python-pptx、PyMuPDF、Pillow、lxml，桌面 PowerPoint 导出另需 pywin32。核心流程离线可用。
 
 ## 好效果
 
-第 2 页两项原始读数 2 和 4 mV 映射至 A、B，差值 2 mV 绑定到标题。错误页码、错误引句、轴单位变更、图表数值错误、类别换序、讲稿丢失限制语和标题数字变化共七项反例，原构建流程均可生成文件，新增复核全部检出。 用本机 PowerPoint 打开新版合成稿并导出 PDF，两页均可回读，没有检测到缺失文本或边框高度溢出。只验证了当前环境的渲染。
+运行 `python -B regression.py` 可重建 23 个合成错误和 4 个正确对照。实测检出全部预设错误，原稿、重新保存、正常换行与字体样式修改均通过。部分反例同时改动草稿和演示文件，保留独立的原词与读图绑定。
 
-本地用 PowerPoint 导出合成两页稿，并用 PyMuPDF 逐页拆图、提取文本和第 2 页局部裁图。两页备注保留，图表重读的 A、B 值为 2、4 mV，差为 2 mV。PDF 页面数与源稿一致，未检出缺失标题。样例验证了提取、组稿和真实渲染接口，复杂论文的论证取舍和扫描件识别仍需逐条核对。
+用同两份论文样稿和同一组 10 个改错副本进行本地对照，第三版检出 7 个，第四版检出 10 个。新增覆盖包括小字算式与主结果冲突、保留关键词却反转结论、两条曲线的说明互换。仅交换 PDF 表内两个值时，区域检查也给出了两个具体位置。另以不同母版独立制作材料化学汇报，能按约定交付 6 页、7 个原图区域、2 张可编辑表格与真实导出件。
 
-本地自测衡量的是上述可重现的功能。平台固定案例的质量、效率和相对基础 Agent 的增益，以同条件正式评测为准。
+这些结果衡量声明条件下的校验覆盖。若原始解读与成品一起写错且彼此一致，程序可能放行。扫描失真、相似图例、表头单位、因果强度及未绑定推断需对照原页复查。正式案例的质量和效率增益以平台同条件运行结果为准。
