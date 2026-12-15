@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="A" width="600" height="300" viewBox="0 0 600 300">
+  <rect width="600" height="300" fill="#ffffff"/>
+  <defs><clipPath id="window"><rect x="88" y="62" width="312" height="154"/></clipPath></defs>
+  <g id="data" font-family="Arial" fill="#15324A" font-size="15">
+    <path d="M100 65 V216 H400 M100 216 v6 M200 216 v6 M300 216 v6 M400 216 v6" stroke="#15324A" stroke-width="1.5" fill="none"/>
+    <g text-anchor="middle"><text x="100" y="241">400</text><text x="200" y="241">500</text><text x="300" y="241">600</text><text x="400" y="241">700</text><text x="250" y="273" font-size="17">Wavelength (nm)</text><text transform="translate(58 140) rotate(-90)" font-size="17">Signal (a.u.)</text></g>
+    <g clip-path="url(#window)"><path d="M100 196 C224 196 218 84 252 84 S277 196 400 196" fill="none" stroke="#3259A4" stroke-width="3"/></g>
+    <text text-anchor="middle" x="252" y="72">552 nm</text>
+  </g>
+  <text id="heading" x="40" y="35" font-family="Georgia" font-size="18" fill="#935523">Sample A</text>
+  <line id="under" x1="40" y1="47" x2="144" y2="47" stroke="#9F8E82" stroke-width="1"/>
+  <svg id="cell" x="448" y="94" width="64" height="80" viewBox="0 0 64 80">
+    <path d="M12 6 H52 V74 H12 Z" fill="#B1D6FF" stroke="#363636" stroke-width="2"/>
+  </svg>
+  <text id="caption" x="480" y="204" text-anchor="middle" fill="#696865" font-family="Georgia" font-size="14">Cuvette</text>
+</svg>

@@ -1,0 +1,27 @@
+{
+  "figure": "B",
+  "expected": {
+    "heading": 1,
+    "rule": 1,
+    "cell": 1,
+    "label": 1
+  },
+  "instances": {
+    "heading": {
+      "stage": "sample",
+      "role": "heading"
+    },
+    "under": {
+      "stage": "sample",
+      "role": "rule"
+    },
+    "cell": {
+      "stage": "sample",
+      "role": "cell"
+    },
+    "caption": {
+      "stage": "sample",
+      "role": "label"
+    }
+  }
+}
