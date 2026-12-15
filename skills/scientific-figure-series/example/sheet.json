@@ -1,0 +1,52 @@
+{
+  "thumbnail_width": 480,
+  "panels": [
+    {
+      "id": "A",
+      "file": "A.png",
+      "print_width_mm": 90
+    },
+    {
+      "id": "B",
+      "file": "B.png",
+      "print_width_mm": 90
+    }
+  ],
+  "crop_scale": 2,
+  "roles": [
+    {
+      "label": "Cuvette",
+      "boxes": {
+        "A": [
+          444,
+          90,
+          516,
+          178
+        ],
+        "B": [
+          458,
+          90,
+          530,
+          178
+        ]
+      }
+    },
+    {
+      "label": "Caption",
+      "boxes": {
+        "A": [
+          437,
+          182,
+          523,
+          213
+        ],
+        "B": [
+          451,
+          182,
+          537,
+          213
+        ]
+      }
+    }
+  ]
+}

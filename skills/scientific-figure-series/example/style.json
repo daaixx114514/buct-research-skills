@@ -1,0 +1,69 @@
+{
+  "roles": {
+    "heading": {
+      "tag": "text",
+      "set": {
+        "font-family": "Arial",
+        "font-size": 22,
+        "font-weight": 700,
+        "fill": "#15324A"
+      }
+    },
+    "label": {
+      "tag": "text",
+      "set": {
+        "font-family": "Arial",
+        "font-size": 16,
+        "font-weight": 400,
+        "fill": "#15324A"
+      }
+    },
+    "rule": {
+      "tag": "line",
+      "set": {
+        "stroke": "#007B78",
+        "stroke-width": 3,
+        "stroke-linecap": "round"
+      }
+    },
+    "cell": {
+      "master": "cell-aq"
+    }
+  },
+  "masters": {
+    "cell-aq": {
+      "source": "synthetic / approved reference cell",
+      "version": "1.0",
+      "view_box": [
+        0,
+        0,
+        64,
+        80
+      ],
+      "paths": [
+        {
+          "d": "M12 6 H52 V67 Q52 74 45 74 H19 Q12 74 12 67 Z",
+          "fill": "#FFFFFF",
+          "stroke": "#15324A",
+          "stroke_width": 3
+        },
+        {
+          "d": "M17 32 Q25 29 32 32 Q40 35 47 32 V66 Q47 69 44 69 H20 Q17 69 17 66 Z",
+          "fill": "#65CFBF"
+        },
+        {
+          "d": "M17 32 Q25 29 32 32 Q40 35 47 32",
+          "fill": "none",
+          "stroke": "#007B78",
+          "stroke_width": 2
+        },
+        {
+          "d": "M22 41 V60",
+          "fill": "none",
+          "stroke": "#E3FAF5",
+          "stroke_width": 3
+        }
+      ]
+    }
+  }
+}
