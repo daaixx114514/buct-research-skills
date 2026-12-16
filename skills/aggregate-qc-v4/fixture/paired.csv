@@ -1,0 +1,9 @@
+id,metric,stat,value,unit
+01,T,mean,25,°C
+01,T,sd,2,°C
+02,M,mean,3,µg/mL
+03,M,mean,1.2×10⁻³,mg/L
+04,M,mean,0,mg/L
+05,M,mean,NR,mg/L
+06,M,mean,2,mg/L
+06,M,mean,2.0,mg/L

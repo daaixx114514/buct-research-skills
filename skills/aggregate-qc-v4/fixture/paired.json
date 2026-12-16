@@ -1,0 +1,16 @@
+{
+  "basis": "Synthetic example. T follows an affine scale. M is a concentration. NR is not reported. Repeated entries with identical full meanings collapse.",
+  "key": ["id", "metric", "stat"],
+  "groups": [
+    {"metric":"metric", "unit":"unit", "values":{"value":{"column":"stat", "map":{"mean":"point","sd":"spread"}}}}
+  ],
+  "metrics": {
+    "T": {"canonical":"K", "units":{"°C":["1","273.15"], "K":["1","0"]}, "min":"0"},
+    "M": {"canonical":"mg/L", "units":{"µg/mL":["1","0"], "mg/L":["1","0"]}, "min":"0"}
+  },
+  "missing":{"NR":"not_reported"},
+  "missing_action":"keep",
+  "duplicates":"collapse",
+  "conflicts":"review",
+  "invalid_action":"review"
+}

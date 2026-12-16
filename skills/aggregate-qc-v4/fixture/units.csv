@@ -1,0 +1,7 @@
+metric,unit,canonical,factor,offset,min,max,warn_min,warn_max
+temp,°C,K,1,273.15,250,350,,
+temp,K,K,1,0,250,350,,
+mass,mg,g,0.001,0,0,,,
+mass,g,g,1,0,0,,,
+conc,µg/mL,mg/L,1,0,0,,,
+conc,mg/L,mg/L,1,0,0,,,

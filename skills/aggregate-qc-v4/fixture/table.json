@@ -1,0 +1,24 @@
+{
+  "basis": {
+    "scope":"Synthetic worked example, table I and II. Each row is a published aggregate.",
+    "key":"Panel, arm and metric identify observations. src is a transcription locator only.",
+    "QC":"Limits apply after scaling. Invalid cells become blank. Hold incomplete keys, conflicts and inverted intervals. Censored data retain raw token in ledger.",
+    "encoding":"In this fixture the known corrupted spelling Âµg/mL denotes µg/mL."
+  },
+  "encoding":"utf-8-sig", "delimiter":",",
+  "key":["panel","arm","metric"], "source_id":"src", "ignore":["src"],
+  "normalize":{"arm":["width","invisible","trim"],"unit":["trim"]},
+  "aliases":{"unit":{"Âµg/mL":"µg/mL"}},
+  "groups":[{"metric":"metric","unit":"unit","values":{"mean":"point","sd":"spread","low":"bound","high":"bound","n":"count"}}],
+  "metrics":{
+    "mass":{"canonical":"g","units":{"g":["1","0"],"mg":["0.001","0"]},"min":"0"},
+    "temp":{"canonical":"K","units":{"°C":["1","273.15"],"K":["1","0"]},"min":"250","max":"350"},
+    "conc":{"canonical":"mg/L","units":{"µg/mL":["1","0"],"mg/L":["1","0"]},"min":"0","thousands":","}
+  },
+  "by_role":{"count":{"gt":"0"}},
+  "missing":{"":"blank","NR":"not_reported","ND":"not_detected"},
+  "invalid":{"-999":"invalid_code"},
+  "invalid_action":"null","range_action":"null","missing_action":"keep",
+  "order":[["low","mean","high"]],"order_action":"review",
+  "duplicates":"collapse","conflicts":"review"
+}

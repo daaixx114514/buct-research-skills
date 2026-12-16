@@ -1,0 +1,16 @@
+src,panel,arm,metric,mean,sd,low,high,n,unit
+A01,I, ０１ ,mass,１０００,100,900,1100,10,mg
+A02,I,01,mass,1.00,0.1,0.9,1.1,10,g
+A03,I,02,mass,−2,0.1,NR,NR,5,g
+A04,I,03,mass,0,0,0,0,8,g
+A05,I,04,mass,NR,ND,NR,NR,10,g
+A06,I,05,mass,0.72,0.1,0.6,0.8,8,g
+A07,I,05,mass,0.77,0.1,0.6,0.8,8,g
+A08,I,06,mass,8,1,10,12,7,g
+A09,I,07,mass,ND,NR,NR,NR,2,?
+A10,I,08,temp,25,2,23,27,11,°C
+A11,I,09,conc,1.2×10⁻³,0.0001,0.001,0.002,8,Âµg/mL
+A12,I,10,conc,<0.02,NR,NR,NR,4,mg/L
+A13,II,01,conc,"1,250.0",2,1200,1300,20,mg/L
+A14,II,,conc,42,1,40,44,10,mg/L
+A15,II,02,mass,-999,0.1,NR,NR,2.5,g
