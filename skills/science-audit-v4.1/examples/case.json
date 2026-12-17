@@ -1,0 +1,19 @@
+{
+  "case_id": "demo-voltage",
+  "arms": [
+    "A",
+    "B"
+  ],
+  "dictionary": "id 为独立观测号，mv 单位 mV，NA 表示缺测，真实零保留。按 arms 顺序，计算第二组减第一组。",
+  "output_contract": {
+    "required": [
+      "case_id",
+      "status",
+      "groups",
+      "difference",
+      "sources",
+      "changes",
+      "uncertainty"
+    ]
+  }
+}
