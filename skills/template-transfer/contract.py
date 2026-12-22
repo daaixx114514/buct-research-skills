@@ -39,6 +39,14 @@ def validate(x,s,k="$"):
     if isinstance(x,list):
         if not s.get("minItems",0)<=len(x)<=s.get("maxItems",math.inf): raise ValueError(k+" wrong length")
         for j,v in enumerate(x): validate(v,s.get("items"),f"{k}[{j}]")
+def fields(case):
+    """本例要求的结果字段：合同可以是字段→说明，也可以是 required_fields 子表。"""
+    oc=case.get("output_contract")
+    if not isinstance(oc,dict) or not oc or oc.get("type")=="object": return []
+    inner=oc.get("required_fields")
+    if isinstance(inner,dict) and inner: return list(inner)
+    if all(isinstance(v,str) for v in oc.values()): return list(oc)
+    return []
 def check(case,out,spec):
     r=load(out/"result.json")
     if r.get("case_id")!=case["case_id"]: raise ValueError("case_id mismatch")
@@ -47,10 +55,8 @@ def check(case,out,spec):
     for field in required:
         v=r
         for part in field.split("."): v=v[int(part)] if isinstance(v,list) else v[part]
-    contract=case.get("output_contract",{})
-    if isinstance(contract,dict) and contract and contract.get("type")!="object":
-        missing=[k for k in contract if k not in r]
-        if missing: raise ValueError("Missing contract fields: "+", ".join(sorted(missing)))
+    missing=[k for k in fields(case) if k not in r]
+    if missing: raise ValueError("Missing contract fields: "+", ".join(sorted(missing)))
     for rel in spec["files"]:
         p=(out/rel).resolve()
         p.relative_to(out.resolve())
