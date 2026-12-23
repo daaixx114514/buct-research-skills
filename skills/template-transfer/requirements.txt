@@ -1,0 +1,6 @@
+# 运行依赖。下限为接口所需，行尾为本机验证版本（Python 3.11.9，2026-12-22）。
+python-pptx>=0.6.21  # 1.0.2
+lxml>=4.9  # 6.1.1
+Pillow>=9.0  # 12.2.0
+PyMuPDF>=1.23  # 1.25.3
+# 渲染 PDF 与逐页 PNG 还需要本机 LibreOffice 或 Microsoft PowerPoint（见 slides.md）。
