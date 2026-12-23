@@ -1,0 +1,16 @@
+{
+  "case_id": "example-synthetic-01",
+  "title": "合成演示工单（不是正式案例）",
+  "example_only": true,
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "contrast", "notes"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string"},
+      "summary": {"type": "array"},
+      "contrast": {"type": "object"},
+      "notes": {"type": "array"}
+    }
+  }
+}
