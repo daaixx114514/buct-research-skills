@@ -1,0 +1,7 @@
+# 运行依赖（本机验证版本：Python 3.11.9，2026-12-23）
+python-pptx>=1.0  # 1.0.2
+lxml>=4.9  # 6.1.1
+openpyxl>=3.1  # 3.1.5
+PyMuPDF>=1.23  # 1.25.3
+Pillow>=9.0  # 12.2.0
+# 导出 PDF：本机 LibreOffice（soffice）或 Windows PowerPoint（win32com）；任务书指定的导出程序优先
