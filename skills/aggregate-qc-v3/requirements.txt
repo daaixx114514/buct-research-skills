@@ -1,0 +1,3 @@
+# 运行依赖说明：本作品核心流程仅使用 Python 3.10+ 标准库（decimal、csv、json、hashlib 等），无必需第三方依赖。
+# 因此本文件不列出需要安装的 PyPI 包；`python -m pip install -r requirements.txt` 为空操作。
+# 版本与本机验证环境见 CHANGELOG.md；跨平台复跑只需 Python 3.10+。
