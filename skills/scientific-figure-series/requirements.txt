@@ -1,0 +1,7 @@
+# G01 scientific-figure-series 1.4 运行依赖。
+# 核心脚本（scan.py、svg_roles.py、series.py、guard.py、render.py、audit.py、fonts.py、
+# series_kit.py、check_result.py 的路径/格式部分）只用 Python 3.9+ 标准库，无需安装第三方包。
+# 下行均为可选能力，缺省时按 SKILL.md 改用原生工具并披露差别；行尾为本机验证版本（Python 3.11.9，2026-12-24）。
+Pillow>=9.1  # 12.2.0；raster_guard.py、visual_sheet.py、PNG 预览与校验
+jsonschema>=4.0  # 4.26.0；check_result.py 的 JSON Schema 校验（支持 Draft 7 / 2020-12）
+# 系统工具（非 pip）：Inkscape / rsvg-convert / CairoSVG 用于 SVG->PNG 预览；Fontconfig 用于字体覆盖核验。
