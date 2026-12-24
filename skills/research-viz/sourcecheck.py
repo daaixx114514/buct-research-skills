@@ -142,6 +142,73 @@ def _csv(p, expected, delimiter, no_header):
     return raw_fields, records, audit
 
 
+def _excel(path, sheet, expected, no_header):
+    """Load one rectangular sheet. Reject ambiguous tabs and non-scalar table content."""
+
+    def choose(tabs):
+        if sheet is None and len(tabs) != 1:
+            raise ValueError(f"Select an Excel sheet with table from {tabs}")
+        if sheet is not None and sheet not in tabs:
+            raise ValueError(f"No sheet {sheet!r} among {tabs}")
+        return sheet if sheet is not None else tabs[0]
+
+    if path.suffix.lower() == ".xls":
+        import xlrd
+
+        book = xlrd.open_workbook(str(path), on_demand=True)
+        try:
+            tabs = book.sheet_names()
+            if sheet is None and len(tabs) > 1:
+                tabs = [t for t in tabs if book.sheet_by_name(t).nrows > 0]
+            name = choose(tabs)
+            tab = book.sheet_by_name(name)
+            rows = []
+            for i in range(tab.nrows):
+                if any(v not in (0, 1, 2, 6) for v in tab.row_types(i)):
+                    raise ValueError(f"Excel row {i + 1}: convert dates, errors or flags explicitly")
+                rows.append(tab.row_values(i))
+            reader = "xlrd " + xlrd.__version__ + " (stored cell results)"
+        finally:
+            book.release_resources()
+    else:
+        import openpyxl
+
+        book = openpyxl.load_workbook(path, read_only=True, data_only=False)
+        try:
+            name = choose(book.sheetnames)
+            rows = []
+            for i, line in enumerate(book[name].iter_rows(), 1):
+                if any(
+                    c.value is not None and (c.data_type not in ("n", "s", "inlineStr") or c.is_date)
+                    for c in line
+                ):
+                    raise ValueError(
+                        f"Excel row {i}: resolve formulas, dates, errors or flags explicitly"
+                    )
+                rows.append([c.value for c in line])
+            reader = "openpyxl " + openpyxl.__version__
+        finally:
+            book.close()
+    if not rows or (no_header and not expected):
+        raise ValueError("Empty worksheet or headerless worksheet without columns")
+    columns = expected if no_header else rows[0]
+    data, numbers, blanks = [], [], []
+    for i, row in enumerate(rows, 1):
+        if i == 1 and not no_header:
+            continue
+        if all(v is None or v == "" for v in row):
+            blanks.append(i)
+            continue
+        numbers.append(i)
+        data.append(row)
+    return (
+        name,
+        columns,
+        data,
+        {"reader": reader, "sheet": name, "data_rows": numbers, "blank_rows": blanks},
+    )
+
+
 def load(path, table=None, columns=None, numeric=(), delimiter=",", no_header=False):
     if type(no_header) is not bool:
         raise ValueError("no_header must be boolean")
@@ -153,7 +220,12 @@ def load(path, table=None, columns=None, numeric=(), delimiter=",", no_header=Fa
         db = f.read(16) == b"SQLite format 3\0"
     expected = names(columns) if columns is not None else None
     order = None
-    if db:
+    excel = not db and p.suffix.lower() in (".xls", ".xlsx")
+    if excel:
+        if delimiter != ",":
+            raise ValueError("delimiter is a text input option")
+        table, raw_fields, records, audit = _excel(p, table, expected, no_header)
+    elif db:
         if no_header or delimiter != ",":
             raise ValueError("CSV options on SQLite input")
         table, raw_fields, order, records, audit = _database(p, table)
@@ -206,7 +278,7 @@ def load(path, table=None, columns=None, numeric=(), delimiter=",", no_header=Fa
         "issues": issues,
         "row_count": len(rows),
         "numeric_columns": sorted(numeric),
-        "format": "sqlite" if db else "csv",
+        "format": "sqlite" if db else ("excel" if excel else "csv"),
         "audit": audit,
     }
 

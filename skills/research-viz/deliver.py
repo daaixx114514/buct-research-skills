@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -28,7 +29,57 @@ ALIASES = {
 }
 
 
-def check(case_path, result_path, evidence=None, files=()):
+def pointer(data, path):
+    """RFC 6901 pointer to a field or an array element."""
+    if not isinstance(path, str) or not path.startswith("/") or re.search(r"~(?![01])", path):
+        raise ValueError(f"Invalid JSON pointer {path!r}")
+    for key in path[1:].split("/"):
+        key = key.replace("~1", "/").replace("~0", "~")
+        if isinstance(data, list):
+            if not re.fullmatch(r"0|[1-9][0-9]*", key):
+                raise ValueError(f"Invalid array index {key!r}")
+            data = data[int(key)]
+        elif isinstance(data, dict):
+            data = data[key]
+        else:
+            raise TypeError(f"Invalid path through scalar in {path}")
+    return data
+
+
+def verify_numbers(result, base, inventory, links, errors):
+    """Each declared claim is compared to a scalar in a hashed evidence JSON."""
+    if not isinstance(links, dict) or not links:
+        raise ValueError("links must map result pointers to [file, pointer, optional decimal places]")
+    for field, spec in links.items():
+        try:
+            if not isinstance(spec, list) or len(spec) not in (2, 3):
+                raise ValueError("expected [file, pointer, optional decimal places]")
+            filename, selector = spec[:2]
+            path = (base / filename).resolve()
+            if not path.is_relative_to(base) or filename not in inventory or path.suffix != ".json":
+                raise ValueError("source must be inventoried JSON inside evidence")
+            if digest(path) != inventory[filename]:
+                raise ValueError("source fingerprint changed")
+            expected = pointer(read_json(path), selector)
+            got = pointer(result, field)
+            if type(expected) not in (int, float) or type(got) not in (int, float):
+                raise ValueError("expected two finite numbers")
+            if len(spec) == 3:
+                if type(spec[2]) is not int or not 0 <= spec[2] <= 15:
+                    raise ValueError("decimal places must be 0..15")
+                expected = round(expected, spec[2])
+            equal = (
+                got == expected
+                if type(expected) == int
+                else math.isclose(got, expected, rel_tol=1e-12, abs_tol=0)
+            )
+            if not equal:
+                raise ValueError(f"result {got} differs from {filename}#{selector} ({expected})")
+        except (OSError, IndexError, KeyError, TypeError, ValueError, OverflowError) as ex:
+            errors.append(f"{field}: {ex}")
+
+
+def check(case_path, result_path, evidence=None, files=(), links=None):
     case = read_json(case_path)
     result = read_json(result_path)
     root = result_path.resolve().parent
@@ -171,14 +222,34 @@ def check(case_path, result_path, evidence=None, files=()):
 
     # Inspect file-bearing result fields. Source citations often name files outside output.
     for key, value in result.items():
+        if re.fullmatch(
+            r"(?:input|source|raw)[_-]?(?:files?|paths?)|输入文件|原始文件", key, re.IGNORECASE
+        ):
+            names = value if isinstance(value, list) else [value]
+            for name in names:
+                if not isinstance(name, str):
+                    manual.append("Review source citation in " + key)
+                    continue
+                p = Path(name)
+                if name.startswith("/input/"):
+                    p = Path(name[7:])
+                base = case_path.resolve().parent
+                candidate = (base / p).resolve()
+                if candidate.is_relative_to(base) and candidate.is_file():
+                    paths.append("input/" + candidate.relative_to(base).as_posix())
+                else:
+                    manual.append("Check source citation " + name)
+            continue
         if re.search(
-            r"file|artifact|path|figure|chart|deliverable|output|appendix|图表|附录|文件",
+            r"file|artifact|path|figure|chart|deliverable|output|appendix|图表|附录|文件|^png$|^svg$|^pdf$|^gray$",
             key,
             re.IGNORECASE,
         ):
             scan(value)
     for path in files:
         confirm(root, path)
+    if links is not None and not evidence:
+        raise ValueError("Numeric links require --evidence")
     if evidence:
         base = evidence.resolve()
         if not base.is_relative_to(root):
@@ -188,9 +259,54 @@ def check(case_path, result_path, evidence=None, files=()):
             errors.append("Incomplete evidence inventory")
         for path, sha in inventory.items():
             confirm(base, path, sha)
+
+        # Check citations embedded in human-readable sentences too. Restrict
+        # matching to local, generated evidence names, not arbitrary prose.
+        def citations(node):
+            if isinstance(node, (dict, list)):
+                for child in node.values() if isinstance(node, dict) else node:
+                    yield from citations(child)
+            elif isinstance(node, str):
+                pattern = (
+                    r"(?<![A-Za-z0-9_:/.-])"
+                    + re.escape(base.name)
+                    + r"/((?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+/?)"
+                )
+                for ref in re.findall(pattern, node):
+                    ref = ref.rstrip("./")
+                    if not ref or ref.startswith("inputs/"):
+                        continue
+                    yield ref
+
+        for ref in sorted(set(citations(result))):
+            p = (base / ref).resolve()
+            if not p.is_relative_to(base) or not p.exists():
+                errors.append("Missing evidence citation: " + base.name + "/" + ref)
+            elif p.is_file():
+                confirm(base, ref)
+            elif not any(k.startswith(ref + "/") for k in inventory):
+                errors.append("Empty evidence citation: " + base.name + "/" + ref)
+        if links is not None:
+            verify_numbers(result, base, inventory, links, errors)
         run = read_json(base / "run.json")
         if run.get("case_id") != case.get("case_id"):
             errors.append("Evidence case_id mismatch")
+        for name, stage in run.get("stages", {}).items():
+            if (
+                name.startswith("sql-")
+                and stage.get("status") == "ok"
+                and not all(
+                    stage["result"].get(k)
+                    for k in ("same_extra_rows_as_primary", "same_groups_as_primary")
+                )
+            ):
+                manual.append(
+                    name
+                    + " raw duplicate counts differ from primary. Review data types, formatting and NULL."
+                )
+            if name.startswith("figure-") and stage.get("status") == "ok":
+                for message in stage["result"].get("order_review", []):
+                    manual.append(name + " " + message)
         if run["status"] != "ok":
             manual.append("Incomplete plan stages: " + str(run["errors"]))
             if str(result.get("status", "")).lower() in ("success", "ok", "complete", "completed"):
@@ -200,6 +316,10 @@ def check(case_path, result_path, evidence=None, files=()):
         "errors": errors,
         "review": sorted(set(manual)),
         "fields_checked": len(set(checked)),
+        "numeric_claims_requested": len(links or {}),
+        "numeric_scope": "Only listed --links numeric claims are compared"
+        if links
+        else "No result values compared. Supply --links to check numerical agreement.",
         "files_checked": len(set(paths)),
         "limits": "Only recognized constraints and selected file references checked. Review task-specific meaning and evidence.",
     }
@@ -210,11 +330,27 @@ if __name__ == "__main__":
     parser.add_argument("case", type=Path)
     parser.add_argument("result", type=Path)
     parser.add_argument("--evidence", type=Path)
+    parser.add_argument(
+        "--save", type=Path, help="Write review JSON to a new file outside the evidence directory"
+    )
+    parser.add_argument("--links", type=Path, help="JSON mapping of result pointers to evidence fields")
     parser.add_argument("--file", action="append", default=[])
     args = parser.parse_args()
     try:
-        verdict = check(args.case, args.result, args.evidence, args.file)
-        print(json.dumps(verdict, ensure_ascii=False, indent=2))
+        verdict = check(
+            args.case,
+            args.result,
+            args.evidence,
+            args.file,
+            read_json(args.links) if args.links else None,
+        )
+        text = json.dumps(verdict, ensure_ascii=False, indent=2)
+        if args.save:
+            if args.evidence and args.save.resolve().is_relative_to(args.evidence.resolve()):
+                raise ValueError("Save the review outside the evidence directory")
+            with args.save.open("x", encoding="utf8") as f:
+                f.write(text + "\n")
+        print(text)
         sys.exit(2 if verdict["errors"] else (1 if verdict["review"] else 0))
     except (OSError, TypeError, ValueError, KeyError) as err:
         print("Cannot evaluate contract: " + str(err), file=sys.stderr)

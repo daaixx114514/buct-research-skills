@@ -1,6 +1,11 @@
-# 运行依赖。下限为接口所需，行尾为本机验证版本（Python 3.11.9，2026-12-23）。
-# 核心读取与核对使用标准库与 SQLite 3.37+；下列包用于绘图、图像与区间计算。
-matplotlib>=3.6  # 3.10.0（README 另记录 3.6.3 通过）
-numpy>=1.23  # 2.4.6
-Pillow>=9.2  # 12.2.0
-scipy>=1.9  # 1.17.1，仅 ci95 误差线按需
+# 可复核科研绘图 1.6.4 运行依赖（版本号为 2026-12-24 本机 Python 3.11.9 验证版本；下限与 README.md「环境」一致）。
+# Python 3.10+，读取数据库需 SQLite 3.37+（随 Python 标准库）。
+# 核心运行（quick.py / run_case.py / study.py / analyze.py / verify.py / compose.py / matrix.py / sourcecheck.py / audit.py / acceptance.py / extras.py / deliver.py）
+matplotlib>=3.6  # 3.10.0；绘图、SVG/PDF/PNG 导出
+numpy>=1.23  # 2.4.6；数值与统计
+Pillow>=9.2  # 12.2.0；PNG 灰度与色觉模拟、图件读取
+# 可选能力（按任务启用；缺省时相应路径会报错或标为待复核）：
+scipy>=1.9  # 1.17.1；仅 --error ci95 的 t 区间
+xlrd>=2.0.1  # 读取旧版 .xls 工作表（本机未安装，未在本轮测试）
+openpyxl>=3.0  # 3.1.5；读取 .xlsx 工作表
+PyMuPDF>=1.23  # 1.25.3；指定总宽的多面板拼版与 PDF 最小字号核对（无法确认时标为待复核）

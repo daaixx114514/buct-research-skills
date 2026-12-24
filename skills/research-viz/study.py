@@ -1,6 +1,7 @@
 """One reproducible plan for profile, source reconciliation, SQL, figures and verification."""
 
 import argparse
+import copy
 import json
 import platform
 import shutil
@@ -10,8 +11,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from analyze import VERSION, analyze, dump
-from audit import SOURCE_KEYS, profile, query, read, reconcile, source_options
-from sourcecheck import digest
+from audit import (
+    SOURCE_KEYS,
+    multiplicity,
+    profile,
+    query,
+    read,
+    reconcile,
+    source_options,
+)
+from sourcecheck import _snapshot, digest
 from verify import read_json, verify
 
 
@@ -71,7 +80,17 @@ def run(plan_file, out, replay=True):
     if any(out.iterdir()):
         raise ValueError("Use a fresh output directory")
     plan = read_json(plan_file)
-    allowed = set(SOURCE_KEYS) | {"case_id", "numeric", "mirror", "queries", "charts", "panel_columns"}
+    allowed = set(SOURCE_KEYS) | {
+        "case_id",
+        "numeric",
+        "mirror",
+        "queries",
+        "charts",
+        "panel_columns",
+        "panel_width_mm",
+        "panel_dpi",
+        "snapshot",
+    }
     if set(plan) - allowed:
         raise ValueError(f"Unknown plan keys: {sorted(set(plan) - allowed)}")
     if not all(isinstance(plan.get(k, []), list) for k in ("queries", "charts", "numeric")):
@@ -83,26 +102,59 @@ def run(plan_file, out, replay=True):
     resolve(plan)
     if "mirror" in plan:
         resolve(plan["mirror"])
-    dump(out / "plan.json", plan)
+    portable = copy.deepcopy(plan)
+    snapshot = plan.get("snapshot", True)
+    if type(snapshot) is not bool:
+        raise ValueError("snapshot must be true or false")
+    if snapshot:
+        for role, source, local in [
+            ("primary", plan, portable),
+            ("mirror", plan.get("mirror"), portable.get("mirror")),
+        ]:
+            if source is None:
+                continue
+            origin = Path(source["source"])
+            _snapshot(origin)
+            dest = out / "inputs" / role / origin.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            fingerprint = digest(origin)
+            shutil.copyfile(origin, dest)
+            _snapshot(origin)
+            if fingerprint != digest(dest) or fingerprint != digest(origin):
+                raise ValueError("Source changed during snapshot")
+            local["source"] = dest.relative_to(out).as_posix()
+    dump(out / "plan.json", portable)
     code = out / "code"
     code.mkdir()
     for name in (
         "analyze.py",
+        "acceptance.py",
         "audit.py",
         "deliver.py",
         "extras.py",
         "matrix.py",
         "sourcecheck.py",
         "study.py",
+        "compose.py",
         "verify.py",
     ):
         path = Path(__file__).resolve().with_name(name)
         shutil.copyfile(path, code / name)
     cmd = "python code/study.py plan.json --out replay" + ("" if replay else " --no-replay")
     (out / "RUN.txt").write_text(
-        "Run from this evidence directory with the same source paths and environment.\n"
+        (
+            "Run inside this folder. Source snapshots are under inputs/.\n"
+            if snapshot
+            else "Run from this folder with original source paths accessible.\n"
+        )
         + cmd
-        + "\nTo move sources, edit source paths in a copy of plan.json and confirm the hashes.\n",
+        + f"\nOriginal Python {platform.python_version()} executable: {sys.executable}\n"
+        + "If python points elsewhere, use the interpreter for the recorded environment.\n"
+        + "PowerShell (set LABPY to the Python executable): & $env:LABPY -B "
+        + cmd.removeprefix("python ")
+        + '\nPOSIX shell (set PYTHON to the Python executable): "$PYTHON" -B '
+        + cmd.removeprefix("python ")
+        + "\nUse a fresh replay path each time. See run.json for versions.\n",
         encoding="utf8",
     )
     report = {
@@ -110,7 +162,9 @@ def run(plan_file, out, replay=True):
         "version": VERSION,
         "status": "running",
         "runtime": {"python": platform.python_version(), "sqlite": sqlite3.sqlite_version},
-        "plan_sha256": digest(plan_file),
+        "plan_sha256": digest(out / "plan.json"),
+        "submitted_plan_sha256": digest(plan_file),
+        "snapshot": snapshot,
         "command": cmd,
         "stages": {},
         "errors": [],
@@ -140,6 +194,8 @@ def run(plan_file, out, replay=True):
 
     def inspect():
         raw.update(read(plan))
+        if raw["format"] == "excel":
+            report["runtime"]["excel"] = raw["audit"]["reader"]
         return profile(raw, plan.get("numeric", []), out)
 
     attempt("source", inspect)
@@ -161,6 +217,28 @@ def run(plan_file, out, replay=True):
 
     if "mirror" in plan:
         attempt("comparison", match)
+
+    def check_duplicates(source, opts, folder):
+        info = multiplicity(source, opts["source"], out / folder)
+        profile_json = read_json(out / "profile.json")
+        info["same_extra_rows_as_primary"] = (
+            info["extra_rows"] == profile_json["duplicate_rows_retained"]
+        )
+        info["same_groups_as_primary"] = info["duplicate_groups"] == profile_json["duplicate_groups"]
+        info["basis"] = (
+            "Raw database equality vs primary parsed rows. Empty strings, NULL and numeric spellings can differ."
+        )
+        dump(out / folder / "summary.json", info)
+        return info
+
+    for folder, src, opts in [
+        ("sql-primary", raw, plan),
+        ("sql-mirror", mirror, plan.get("mirror", {})),
+    ]:
+        if src.get("format") == "sqlite" and (out / "profile.json").exists():
+            attempt(
+                folder, lambda src=src, opts=opts, folder=folder: check_duplicates(src, opts, folder)
+            )
 
     def run_query(job, target):
         db = plan if raw.get("format") == "sqlite" else plan.get("mirror", {})
@@ -189,7 +267,29 @@ def run(plan_file, out, replay=True):
 
             report["runtime"]["scipy"] = scipy.__version__
         spec = out / (name + ".json")
-        dump(spec, dict(**source_options(plan), case_id=plan.get("case_id"), chart=chart))
+        chart = dict(chart)
+        if "panel_width_mm" in plan:
+            from compose import grid
+
+            _, _, cell, density = grid(plan)
+            chart.update(width_mm=cell, dpi=density)
+        selection = chart.pop("query", None)
+        if selection is not None:
+            if type(selection) is not int or not 1 <= selection <= len(plan.get("queries", [])):
+                raise ValueError("query needs a one-based SQL index")
+            stage = f"query-{selection:02}"
+            if report["stages"][stage]["status"] != "ok":
+                raise ValueError("Cannot plot a failed SQL result")
+            relative = stage + "/result-set.csv"
+            evidence = read_json(out / stage / "result-set.json")
+            if any(isinstance(v, str) and not v.strip() for row in evidence["records"] for v in row):
+                raise ValueError("SQL empty string would be confused with NULL; label explicitly")
+            opts = {"source": relative}
+            fingerprint = digest(out / relative)
+        else:
+            opts = source_options(portable)
+            fingerprint = raw.get("sha256")
+        dump(spec, dict(**opts, case_id=plan.get("case_id"), chart=chart))
         target = out / name
         target.mkdir()
         try:
@@ -207,15 +307,21 @@ def run(plan_file, out, replay=True):
                 else:
                     analyze(spec, target)
                     result = verify(spec, target, replay)
-            if raw.get("sha256") != read_json(target / "manifest.json")["source_sha256"]:
-                raise ValueError("Primary source fingerprint changed since profiling")
+            if fingerprint != read_json(target / "manifest.json")["source_sha256"]:
+                raise ValueError("Figure source fingerprint changed")
+            from extras import gray_export
+
+            gray_export(target)
             dump(target / "verification.json", result)
             return {
+                "source": opts["source"],
                 "verification": name + "/verification.json",
                 "metrics": name + "/metrics.json",
                 "figure": name + "/figure.png",
                 "caption": name + "/report.md",
                 "passed": result["passed"],
+                "order_review": result.get("order_review", []),
+                "warnings": result.get("warnings", []),
             }
         finally:
             plt.close("all")
@@ -226,19 +332,28 @@ def run(plan_file, out, replay=True):
         name = f"figure-{i:02}"
         if attempt(name, lambda chart=chart, name=name: draw(chart, name)):
             verified.append(name)
-    if "panel_columns" in plan:
+    if "panel_columns" in plan or "panel_width_mm" in plan or "panel_dpi" in plan:
         if len(verified) != len(charts):
             report["stages"]["panels"] = {
                 "status": "skipped",
                 "message": "Fix failed charts first. Panel letters must not shift.",
             }
         else:
-            attempt("panels", lambda: panels(verified, out, plan["panel_columns"]))
+            if "panel_width_mm" in plan or "panel_dpi" in plan:
+                from compose import export
+
+                attempt("panels", lambda: export(verified, out, plan))
+            else:
+                attempt("panels", lambda: panels(verified, out, plan["panel_columns"]))
 
     def check_inputs():
         for t, v in [(plan, raw), (plan.get("mirror", {}), mirror)]:
             if "source" in t and v.get("sha256") != digest(Path(t["source"])):
                 raise ValueError("Missing or changed source: " + t["source"])
+        if snapshot:
+            for local, meta in [(portable, raw), (portable.get("mirror", {}), mirror)]:
+                if "source" in local and digest(out / local["source"]) != meta.get("sha256"):
+                    raise ValueError("Source snapshot differs from the analyzed data")
         return {"unchanged": True}
 
     attempt("source_recheck", check_inputs)

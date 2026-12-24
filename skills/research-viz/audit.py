@@ -2,6 +2,7 @@
 
 import csv
 import json
+import re
 import sqlite3
 import statistics as st
 from collections import Counter
@@ -65,6 +66,9 @@ def profile(raw, numeric, out):
     report = {
         "rows": len(rows),
         "duplicate_rows_retained": len(rows) - len(repeats),
+        "duplicate_groups": sum(n > 1 for n in repeats.values()),
+        "rows_in_duplicate_groups": sum(n for n in repeats.values() if n > 1),
+        "distinct_rows": len(repeats),
         "columns": stats,
         "rules": [
             "Empty or whitespace-only cells and SQL NULL are missing. Treat other tokens according to the dictionary.",
@@ -129,6 +133,55 @@ def reconcile(left, right, numeric, aliases):
     }
 
 
+def exact_columns(con, sql):
+    # In older SQLite a misspelled double-quoted column can evaluate as literal
+    # text. Guard the whitespace ambiguity even where setconfig is unavailable.
+    if hasattr(con, "setconfig") and hasattr(sqlite3, "SQLITE_DBCONFIG_DQS_DML"):
+        con.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DML, False)
+    if '"' not in sql:
+        return
+    schema = set()
+    for (name,) in con.execute("SELECT name FROM sqlite_schema WHERE type IN ('table','view')"):
+        schema.add(name)
+        schema.update(r[0] for r in con.execute("SELECT name FROM pragma_table_xinfo(?)", (name,)))
+    tokens = re.findall(
+        r"""'(?:(?:'')|[^'])*'|--[^\n]*|/\*.*?\*/|"(?:""|[^"])*" """.strip(), sql, re.DOTALL
+    )
+    for token in tokens:
+        if not token.startswith('"'):
+            continue
+        key = token[1:-1].replace('""', '"')
+        if key in schema:
+            continue
+        near = sorted(
+            n for n in schema if n.strip().lower() == key.strip().lower() and n.lower() != key.lower()
+        )
+        if near:
+            raise ValueError(
+                f"Ambiguous SQL identifier {key!r}. Preserve whitespace, use the exact name {near!r} or an unambiguous alias"
+            )
+
+
+def multiplicity(snapshot, db, folder):
+    """Count raw SQL duplicates with exact field names, including trailing spaces."""
+    from sourcecheck import _quoted
+
+    columns = ", ".join("src." + _quoted(n) + " COLLATE BINARY" for n in snapshot["raw_columns"])
+    table = _quoted(snapshot["table"])
+    sql = (
+        f"WITH copies AS (SELECT COUNT(*) AS k FROM main.{table} AS src GROUP BY {columns}) "
+        "SELECT SUM(k) AS n,COUNT(*) AS distinct_rows,SUM(k>1) AS duplicate_groups, "
+        "SUM(k-1) AS extra_rows,SUM(CASE WHEN k>1 THEN k ELSE 0 END) AS rows_in_groups FROM copies"
+    )
+    query(
+        db,
+        {"sql": sql, "purpose": "Complete raw database rows, BINARY collation, including duplicates"},
+        folder,
+    )
+    info = json.loads((folder / "result-set.json").read_text(encoding="utf8"))
+    return dict(zip(info["columns"], info["records"][0]))
+
+
 def query(db, job, target):
     path = Path(db).resolve(strict=True)
     if set(job) - {"sql", "params", "purpose"}:
@@ -147,6 +200,7 @@ def query(db, job, target):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as con:
         con.execute("PRAGMA query_only=ON")
         con.execute("PRAGMA trusted_schema=OFF")
+        exact_columns(con, sql)
         allowed = {
             sqlite3.SQLITE_SELECT,
             sqlite3.SQLITE_READ,

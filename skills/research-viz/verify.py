@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from fractions import Fraction
 from pathlib import Path
 
-from extras import ERROR_NAMES, PROOFS, error_size, inspect_pdf, tick_names
+from extras import ERROR_NAMES, PROOFS, category_ticks, inspect_pdf
 from extras import ordered as levels
 from sourcecheck import digest, finite, load
 
@@ -108,7 +108,7 @@ def check_rows(raw, cfg, metrics, out):
     counts = Counter()
     numeric_issues = []
     series = defaultdict(list)
-    numeric = ch["type"] not in {"bar", "boxplot"}
+    numeric = ch["type"] not in {"bar", "interval", "boxplot"}
 
     def field(value):
         return str(value) if value is not None else ""
@@ -179,7 +179,7 @@ def check_visible(nodes):
 
 
 class Geometry:
-    """Read only the simple linear, single-axis SVG subset emitted by analyze.py."""
+    """Read the linear and log10 SVG subset emitted by analyze.py."""
 
     def __init__(self, path, metrics, chart, series, cats, width):
         root = ET.parse(path).getroot()
@@ -197,8 +197,11 @@ class Geometry:
             and 0 <= self.top < self.top + self.h <= h + 0.01,
             "Invalid SVG plot bounds",
         )
-        self.x0, self.x1 = metrics["xlim"]
-        self.y0, self.y1 = metrics["ylim"]
+        scales = {k: chart.get(k + "scale", "linear") for k in ("x", "y")}
+        require(metrics["scales"] == scales, "Axis scale mismatch")
+        self.transform = {k: math.log10 if scales[k] == "log" else float for k in scales}
+        self.x0, self.x1 = map(self.transform["x"], metrics["xlim"])
+        self.y0, self.y1 = map(self.transform["y"], metrics["ylim"])
         require(self.x0 < self.x1 and self.y0 < self.y1, "Invalid axis limits")
         figure = root.find("./*[@id='figure_1']")
         require(figure is not None, "Missing figure")
@@ -235,7 +238,7 @@ class Geometry:
         require(all(line in titles for line in title.splitlines()), "SVG title mismatch")
         if chart.get("group"):
             legend = root.find(".//*[@id='legend_1']")
-            labels = [f"{name} (n={len(series[name])})" for name in sorted(series)]
+            labels = [f"{name} (n={len(series[name])})" for name in metrics["group_order"]]
             require(
                 legend is not None
                 and text_lines(legend)
@@ -246,6 +249,27 @@ class Geometry:
                 ],
                 "SVG legend labels/order mismatch",
             )
+
+            if chart["type"] in {"line", "scatter"}:
+                # A correct label can still carry another series' marker.
+                keys = list(legend.iter(SVG + "use"))
+                require(len(keys) == len(labels), "SVG legend symbol count")
+                ref = "{http://www.w3.org/1999/xlink}href"
+                symbols = set()
+                for j, key in enumerate(keys):
+                    hue = metrics["groups"][metrics["group_order"][j]]["color"]
+                    symbol = key.get(ref)
+                    require(symbol and symbol not in symbols, "Legend markers are ambiguous")
+                    symbols.add(symbol)
+                    check_visible([key])
+                    require(hue in key.get("style", "").lower(), "Legend color mismatch")
+                    for mark_id, mark in self.marks.items():
+                        if mark_id == f"svgmark-{j}" or mark_id.startswith(f"svgmark-{j}-part-"):
+                            for node in mark.iter(SVG + "use"):
+                                require(
+                                    node.get(ref) == symbol and hue in node.get("style", "").lower(),
+                                    "Legend and data symbols disagree",
+                                )
 
     def check_ticks(self, axis, i, labels, label):
         # Offset/scientific strings need a separate formatter. Use exact render replay there.
@@ -260,6 +284,7 @@ class Geometry:
             texts = text_lines(tick)
             require(len(texts) == 1, "Unexpected numeric tick label")
             val = finite(texts[0].replace("−", "-"))
+            val = self.transform["x" if i == 1 else "y"](val)
             mark = tick.find(".//" + SVG + "use")
             require(mark is not None, "Missing tick mark")
             if i == 1:
@@ -291,6 +316,7 @@ class Geometry:
             actual = list(zip(map(float, tokens[1::3]), map(float, tokens[2::3])))
         require(len(actual) == len(points), f"SVG vertex count: {name} {len(actual)} != {len(points)}")
         for i, ((a, b), (x, y)) in enumerate(zip(actual, points)):
+            x, y = self.transform["x"](x), self.transform["y"](y)
             px = self.left + self.w * ((x - self.x0) / (self.x1 - self.x0))
             py = self.top + self.h * ((self.y1 - y) / (self.y1 - self.y0))
             err = max(abs(a - px), abs(b - py))
@@ -308,16 +334,71 @@ class Geometry:
         self.elements += not keep
 
 
-def check_geometry(out, m, ch, series, width):
+def verify_trend(svg, ch, name, group, d, raw):
+    # Rebuild groups from the source. Signal rows and scheduled positions are
+    # deliberately enumerated independently of the rendering implementation.
+    xs, values = set(), defaultdict(list)
+    for i, row in enumerate(raw["rows"], 1):
+        key = (
+            (str(row[ch["group"]]).strip() if row[ch["group"]] is not None else "")
+            if ch.get("group")
+            else "All"
+        )
+        if key != group:
+            continue
+        x, y = readnum(row[ch["x"]]), readnum(row[ch["y"]])
+        if x is not None:
+            xs.add(x)
+            if y is not None:
+                values[x].append((i, y))
+    grid = set(map(finite, ch["x_grid"])) if "x_grid" in ch else xs
+    require(xs <= grid and d["missing_x"] == sorted(grid - values.keys()), "Missing-position mismatch")
+    require(len(d["points"]) == len(values), "Wrong number of trend points")
+    segments = defaultdict(list)
+    part = 0
+    last = None
+    for j, (x, p) in enumerate(zip(sorted(values), d["points"]), 1):
+        ids, ys = zip(*values[x])
+        n = len(ys)
+        require(ch.get("aggregate") == "mean" or n == 1, "Ambiguous line order")
+        if last is None or any(last < t < x for t in d["missing_x"]):
+            part += 1
+        last = x
+        require(
+            p["segment"] == part and p["rows"] == list(ids) and p["n"] == n,
+            "Trend grouping or source rows",
+        )
+        mean = stats.mean(ys)
+        sd = stats.stdev(ys) if n > 1 else None
+        mode = ch.get("error", "none")
+        half = None
+        if sd is not None and mode != "none":
+            half = sd if mode == "sd" else sd / math.sqrt(n)
+            if mode == "ci95":
+                from scipy.stats import t
+
+                half *= t.isf(0.025, n - 1)
+        for k, expect in [("x", x), ("y", mean), ("sd", sd), ("half_width", half)]:
+            near(p[k], expect, "Trend " + k)
+        segments[part].append((x, mean))
+        if half is not None:
+            svg.match(f"{name}-interval-{j}", [(x, mean - half), (x, mean + half)])
+    for k, points in segments.items():
+        tag = name if k == 1 else f"{name}-part-{k - 1}"
+        svg.match(tag, points, keep=True)
+        svg.match(tag, points, uses=True)
+
+
+def check_geometry(out, m, ch, series, width, raw):
     kind = ch["type"]
     values = [x for pairs in series.values() for x, _ in pairs]
     cats = []
-    if kind in {"bar", "boxplot"}:
+    if kind in {"bar", "interval", "boxplot"}:
         cats, rule = levels(values, ch.get("category_order"))
         require(
             m["category_order"] == cats
             and m["category_sort"] == rule
-            and m["tick_labels"] == tick_names(cats, rule),
+            and m["tick_labels"] == category_ticks(cats, rule, ch),
             "Incorrect category order or labels",
         )
         if rule == "numeric":
@@ -325,13 +406,27 @@ def check_geometry(out, m, ch, series, width):
                 all(float(a) <= float(b) for a, b in itertools.pairwise(cats)),
                 "Non-monotone numeric categories",
             )
-    if kind == "bar":
+    if kind == "scatter" and ch.get("group"):
+        all_pairs = [v for pts in series.values() for v in pts]
+        xx, yy = zip(*all_pairs)
+        cx, cy = stats.mean(xx), stats.mean(yy)
+        denominator = math.hypot(*(x - cx for x in xx)) * math.hypot(*(y - cy for y in yy))
+        r = (
+            math.fsum((x - cx) * (y - cy) for x, y in all_pairs) / denominator
+            if denominator and min(xx) != max(xx) and min(yy) != max(yy)
+            else None
+        )
+        near(m["pooled"]["pearson_r"], r, "pooled correlation")
+        require(m["pooled"]["n"] == len(all_pairs), "pooled n mismatch")
+    if kind in ("bar", "interval"):
         mode = ch.get("error", "sd")
         require(m["error"] == mode, "Error definition mismatch")
         require(
             (ERROR_NAMES[mode] in m["method"]) if mode != "none" else "No error bars" in m["method"],
             "Incorrect caption error definition",
         )
+    groups, rule = levels(series, ch.get("group_order"))
+    require(m["group_order"] == groups and m["group_sort"] == rule, "Group order mismatch")
     svg = Geometry(out / "figure.svg", m, ch, series, cats, width)
     if kind == "histogram":
         k = ch.get("bins", min(30, max(5, round(len(values) ** (1 / 3) * 2))))
@@ -343,7 +438,8 @@ def check_geometry(out, m, ch, series, width):
             m["bin_edges"] == edges and all(a < b for a, b in itertools.pairwise(edges)),
             "Bin edges mismatch",
         )
-    for j, (group, pairs) in enumerate(sorted(series.items())):
+    for j, group in enumerate(groups):
+        pairs = series[group]
         name = f"svgmark-{j}"
         d = m["groups"][group]
         require(d["n"] == len(pairs), f"{group}: sample size mismatch")
@@ -361,10 +457,14 @@ def check_geometry(out, m, ch, series, width):
             near(d["pearson_r"], corr, group + "/Pearson r")
             ordered = sorted(pairs)
             if kind == "line":
-                require(len(set(xs)) == len(xs), "Ambiguous line order")
-                svg.match(name, ordered, keep=True)
-            svg.match(name, ordered, uses=True)
+                require(
+                    m["aggregate"] == ch.get("aggregate", "raw")
+                    and m["error"] == ch.get("error", "none"),
+                    "Trend statistic mismatch",
+                )
+                verify_trend(svg, ch, name, group, d, raw)
             if kind == "scatter":
+                svg.match(name, ordered, uses=True)
                 require(
                     d["overlapping_records"] == len(pairs) - len(set(pairs)), "Overlap count mismatch"
                 )
@@ -409,9 +509,33 @@ def check_geometry(out, m, ch, series, width):
                 avg, sd = check_summary(catstats, seq, group + "/" + cat)
                 radius = w * (0.87 if kind == "bar" else 0.82) / 2
                 a, b = pos - radius, pos + radius
-                if kind == "bar":
-                    svg.match(key, [(a, 0), (b, 0), (b, avg), (a, avg)])
-                    half = error_size(mode, sd, len(seq))
+                if kind in ("bar", "interval"):
+                    if kind == "bar":
+                        svg.match(key, [(a, 0), (b, 0), (b, avg), (a, avg)])
+                    else:
+                        offsets = []
+                        for _, count in sorted(Counter(seq).items()):
+                            half_span = min(0.27, 0.0275 * (count - 1))
+                            offsets.extend(
+                                w * (-0.16 - half_span + 2 * k * half_span / max(1, count - 1))
+                                for k in range(count)
+                            )
+                        svg.match(
+                            key + "-raw",
+                            [(pos + shift, v) for shift, v in zip(offsets, sorted(seq))],
+                            uses=True,
+                        )
+                        pos += 0.277 * w
+                        svg.match(key + "-mean", [(pos, avg)], uses=True)
+                    half = None
+                    if mode != "none" and sd is not None:
+                        half = sd if mode == "sd" else sd / math.sqrt(len(seq))
+                        if mode == "ci95":
+                            from scipy.stats import t
+
+                            half *= t.isf(0.025, len(seq) - 1)
+                    near(catstats["low"], None if half is None else avg - half, "lower bound")
+                    near(catstats["high"], None if half is None else avg + half, "upper bound")
                     near(catstats["error_half_width"], half, "Error bar")
                     if half is not None:
                         svg.match(key + "-error", [(pos, avg - half), (pos, avg + half)])
@@ -477,9 +601,18 @@ def verify(sp, out, replay=False):
         metrics["method"] and metrics["method"] in report and src.name in report and counts in report,
         "Caption/source or row count mismatch",
     )
-    svg = check_geometry(out, metrics, ch, series, width)
+    svg = check_geometry(out, metrics, ch, series, width, raw)
     from PIL import Image
 
+    order_review = []
+    for key in ("group_order", "category_order"):
+        if key in ch:
+            numeric, rule = levels(metrics[key])
+            if rule == "numeric" and metrics[key] != numeric:
+                order_review.append(
+                    f"{key}={metrics[key]} overrides ascending numeric order {numeric}. "
+                    f"Omit {key} for ascending order or verify the experimental sequence."
+                )
     if svg.offsets:
         warnings.append("Offset notation: tick labels checked only by replay")
     with Image.open(out / "proof.png") as proof:
@@ -520,6 +653,7 @@ def verify(sp, out, replay=False):
         "render_replay": replay,
         "numeric_ticks": svg.ticks,
         "warnings": warnings,
+        "order_review": order_review,
         "source_rows": len(raw["rows"]),
         "included": metrics["included_rows"],
         "excluded": metrics["excluded_rows"],
